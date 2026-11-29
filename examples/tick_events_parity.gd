@@ -47,6 +47,11 @@ func _ready() -> void:
 		var batched := await _course(3)
 		_same(legacy, batched, "one batched call (GSFpsControllerBatch.tick)")
 		_check(batched["motored"] == COURSE_TICKS, "the batched call ran a motor row every tick (%d)" % batched["motored"])
+		# The rows prepared by the game beforehand (API 60): no pre hook, the deltas written before the call.
+		var filled := await _course(5)
+		_same(legacy, filled, "one batched call with the rows filled first (GSFpsControllerBatch.tick_filled)")
+		_check(filled["motored"] == COURSE_TICKS, "the filled call ran a motor row every tick (%d)" % filled["motored"])
+		_check(filled["absent"] == COURSE_TICKS, "a row with a delta below zero is left out every tick (%d)" % filled["absent"])
 		# On a native server tick (gs-sim GSSimServerTick API 4, gs-player-controller 55) the rows the batch ran are marker
 		# rows filled from the motor's resident rows: the same signals and states, with the switch on and off.
 		if ClassDB.class_exists(&"GSSimServerTick") and ClassDB.class_has_method(&"GSSimServerTick", &"derive_slots"):
@@ -70,6 +75,8 @@ func _ready() -> void:
 		print("  gs-sim's motor batch is not loaded: the batched call's course is skipped")
 	_check(ControllerBatch.new().tick(GSFpsMotorBatch.new(), 0, null, Callable(), Callable(), Callable()) == 0,
 		"the batched call refuses a missing event table")
+	_check(ControllerBatch.new().tick_filled(GSFpsMotorBatch.new(), 0, null, Callable(), Callable()) == 0,
+		"the filled call refuses a missing event table")
 	_done()
 	print("%d passed, %d failed" % [_passed, _failed])
 	print("%d of %d sections ran to their last line" % [_completed, _entered])
@@ -155,6 +162,11 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 	calls.resize(1)
 	calls.controllers[0] = controller
 	var motored := 0
+	var absent := 0
+	if how == 5:
+		# A second row left out every tick (its delta below zero): it never begins a tick nor reaches the hooks.
+		calls.resize(2)
+		calls.controllers[1] = controller
 	var server: Object = null
 	if how == 4:
 		server = ClassDB.instantiate(&"GSSimServerTick")
@@ -164,7 +176,9 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 		controller.apply_command(cmd[0])
 		return STEP
 	var live := func(_row: int) -> bool: return true
-	var post := func(_row: int, _motor_row: int, _told: bool) -> void: pass
+	var post := func(row: int, _motor_row: int, _told: bool) -> void:
+		if row != 0:
+			_check(false, "only the filled row reaches post (row %d)" % row)
 	for t in range(COURSE_TICKS):
 		var buttons := _course_buttons(t)
 		var forward := 1.0 if (t / 240) % 2 == 0 else -1.0
@@ -176,7 +190,14 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 		var side_before := side.size()
 		if t % 150 == 10:
 			var _added := controller.add_modifier(&"boost")
-		if how >= 3:
+		if how == 5:
+			controller.apply_command(_command(forward, 0.0, 0.0, buttons))
+			calls.deltas[0] = STEP
+			calls.deltas[1] = -1.0
+			var _started := batch.start(STEP)
+			motored += calls.tick_filled(batch, t, events, live, post)
+			absent += int(calls.rows[1] == ControllerBatch.ABSENT)
+		elif how >= 3:
 			cmd[0] = _command(forward, 0.0, 0.0, buttons)
 			var _started := batch.start(STEP)
 			motored += calls.tick(batch, t, events, pre, live, post)
@@ -186,15 +207,7 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 		if how > 0:
 			if edges.size() != before or side.size() != side_before:
 				_check(false, "no signal is emitted before the dispatch (tick %d)" % t)
-			if how >= 3:
-				var _derived := calls.dispatch(events)
-				if events.row_count != 0:
-					_check(false, "the batch's dispatch clears the table (tick %d)" % t)
-			else:
-				events.derive(how >= 2)
-				var end := controller.dispatch_row(events, 0, 0)
-				if end != events.count:
-					_check(false, "dispatch takes every event of its entity (%d of %d)" % [end, events.count])
+			_course_dispatch(how, t, calls, controller, events)
 		var s := controller.state
 		states.append_array(var_to_bytes([s.position, s.velocity, s.mode, s.crouch_fraction]))
 	# What the course emitted, taken before the frame that frees the world (a LOCAL player may tick itself in it).
@@ -202,8 +215,22 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 	world.queue_free()
 	await get_tree().process_frame
 	var counted: PackedInt64Array = server.call(&"counters") if server != null else PackedInt64Array([0, 0, 0, 0, 0, 0, 0])
-	return {"edges": edges, "side": course_side, "seen": seen, "states": states, "native": events.native_runs, "motored": motored,
+	return {"edges": edges, "side": course_side, "seen": seen, "states": states, "native": events.native_runs, "motored": motored, "absent": absent,
 		"slot_rows": counted[5], "slot_misses": counted[6]}
+
+
+
+## One course tick's dispatch: the batch's for the batched modes, else the table derived and the controller's row.
+func _course_dispatch(how: int, t: int, calls: ControllerBatch, controller: GSFpsController, events: GSFpsTickEvents) -> void:
+	if how >= 3:
+		var _derived := calls.dispatch(events)
+		if events.row_count != 0:
+			_check(false, "the batch's dispatch clears the table (tick %d)" % t)
+		return
+	events.derive(how >= 2)
+	var end := controller.dispatch_row(events, 0, 0)
+	if end != events.count:
+		_check(false, "dispatch takes every event of its entity (%d of %d)" % [end, events.count])
 
 
 func _add_kerb(world: Node3D) -> StaticBody3D:

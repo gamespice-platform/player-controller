@@ -12,6 +12,12 @@ extends RefCounted
 ## statistics stay in [method GSFpsController.end_tick]. A player ticked one by one ([method GSFpsController.simulate_tick])
 ## is the fallback and is unchanged.
 ##
+## [method tick_filled] (API 60) is the same call without the [code]pre[/code] hook: the game prepares every row first
+## (its input, the command, a native pass over all rows) and writes [member deltas] itself, so no script hook runs per row
+## before the controller. Only the order changes: every row's preparation comes before the first row's
+## [method GSFpsController.begin_tick], which is the same state when a row's preparation reads nothing another row's
+## tick start writes.
+##
 ## No class_name: preload by path ([code]fp/nodes/gs_fps_controller_batch.gd[/code]); [code]examples/tick_events_parity[/code]
 ## holds it to the one-by-one course.
 
@@ -25,7 +31,8 @@ const NO_MOTOR := -2
 var controllers: Array[GSFpsController] = []
 ## The last [method tick]'s motor row per row, [constant ABSENT] or [constant NO_MOTOR] (the game's hooks may read it).
 var rows := PackedInt32Array()
-## Each row's delta from its [code]pre[/code] hook (what [method GSFpsController.end_tick] was given).
+## Each row's delta from its [code]pre[/code] hook (what [method GSFpsController.end_tick] was given); for
+## [method tick_filled] the game writes it before the call (below zero leaves the row out, zero keeps it without a motor tick).
 var deltas := PackedFloat64Array()
 ## Rows a [code]live[/code] hook refused after they were prepared, and rows finished with external velocity pending, since
 ## the game last zeroed it (the hand-written loop's batch faults).
@@ -52,7 +59,6 @@ func tick(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, pre
 		push_error("GSFpsControllerBatch.tick: an event table is required; nothing ticked")
 		return 0
 	var n := controllers.size()
-	var motored := 0
 	for i in range(n):
 		rows[i] = ABSENT
 		var controller := controllers[i]
@@ -66,6 +72,34 @@ func tick(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, pre
 			rows[i] = batch.add(controller.motor, controller.state, controller.current_command, d)
 		else:
 			rows[i] = NO_MOTOR
+	return _finish_rows(batch, tick_number, events, live, post)
+
+
+## [method tick] with every row prepared by the game beforehand (API 60): [member deltas] holds each row's delta (below
+## zero leaves it out, zero keeps it without a motor tick) and its controller's command is applied. [param live] and
+## [param post] are [method tick]'s. Answers the rows that ran a motor tick.
+func tick_filled(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, live: Callable, post: Callable) -> int:
+	if events == null:
+		push_error("GSFpsControllerBatch.tick_filled: an event table is required; nothing ticked")
+		return 0
+	var n := controllers.size()
+	for i in range(n):
+		rows[i] = ABSENT
+		var controller := controllers[i]
+		var d := deltas[i]
+		if controller == null or d < 0.0:
+			continue
+		if d > 0.0 and controller.begin_tick(tick_number, d):
+			rows[i] = batch.add(controller.motor, controller.state, controller.current_command, d)
+		else:
+			rows[i] = NO_MOTOR
+	return _finish_rows(batch, tick_number, events, live, post)
+
+
+## Both calls' second loop: each prepared row's motor answer, its controller's tick end and the game's hooks, in order.
+func _finish_rows(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, live: Callable, post: Callable) -> int:
+	var n := controllers.size()
+	var motored := 0
 	for i in range(n):
 		var row := rows[i]
 		if row == ABSENT:
