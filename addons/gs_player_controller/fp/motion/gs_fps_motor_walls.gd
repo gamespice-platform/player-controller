@@ -667,3 +667,73 @@ static func _view_basis(yaw_degrees: float, pitch_degrees: float) -> ViewBasis:
 static func forward_for(yaw_degrees: float) -> Vector3:
 	var yaw := deg_to_rad(yaw_degrees)
 	return Vector3(-sin(yaw), 0.0, -cos(yaw))
+
+
+# --- Crouch geometry, for [method GSFpsMotor.batch_crouch_now] and the script tick; gs-sim's crouch.rs is its twin.
+## Moves the crouch fraction toward what the player is holding, if it fits.
+## Standing up is attempted, tested and abandoned for this tick if it does not fit, so a player under a low ceiling stays crouched and stands once clear.
+func _update_crouch(
+	state: GSFpsState,
+	command: GSFpsCommand,
+	delta: float
+) -> void:
+	state.crouch_held = (
+		tunables.can_crouch
+		and not _effects.deny_crouch
+		and command.is_pressed(GSFpsCommand.BUTTON_CROUCH)
+	)
+
+	var target := 1.0 if state.crouch_held else 0.0
+
+	if is_equal_approx(state.crouch_fraction, target):
+		state.crouch_fraction = target
+		return
+
+	var airborne := state.mode != GSFpsState.Mode.GROUND
+	var instant := tunables.crouch_transition_time <= 0.0 or (
+		airborne and tunables.instant_air_crouch and state.crouch_held
+	)
+
+	var next := target
+	if not instant:
+		var rate := 1.0 / tunables.crouch_transition_time
+		next = move_toward(state.crouch_fraction, target, rate * delta)
+
+	if next >= state.crouch_fraction:
+		# Getting smaller. Always fits.
+		_set_crouch(state, next, airborne)
+		return
+
+	# Getting larger: the capsule has to have somewhere to grow into.
+	var height := tunables.height_at(next)
+	var probe := _capsule_centre(_position_for_crouch(state, next, airborne), height)
+
+	if body.overlaps(probe, height, tunables.radius):
+		# Blocked. Hold at the current fraction and try again next tick; the player
+		# is under something and standing would put them inside it.
+		return
+
+	_set_crouch(state, next, airborne)
+
+
+## Applies a new crouch fraction, moving the body to keep the right end fixed.
+## On the ground the feet stay put and the head moves; airborne the head stays put and the feet come up (the crouch-jump, which clears a ledge a standing jump cannot).
+func _set_crouch(state: GSFpsState, fraction: float, airborne: bool) -> void:
+	state.position = _position_for_crouch(state, fraction, airborne)
+	state.crouch_fraction = fraction
+
+
+func _position_for_crouch(
+	state: GSFpsState,
+	fraction: float,
+	airborne: bool
+) -> Vector3:
+	if not airborne:
+		return state.position
+
+	var current := tunables.height_at(state.crouch_fraction)
+	var wanted := tunables.height_at(fraction)
+
+	var moved := state.position
+	moved.y += current - wanted
+	return moved

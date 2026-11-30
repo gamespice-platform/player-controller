@@ -110,23 +110,9 @@ func _native_tick_pre(state: GSFpsState, tun: PackedFloat64Array) -> bool:
 	if _pre_in.size() != 17:
 		_pre_in.resize(17)
 	var a := _pre_in
-	a[0] = p.x
-	a[1] = p.y
-	a[2] = p.z
-	a[3] = v.x
-	a[4] = v.y
-	a[5] = v.z
-	a[6] = n.x
-	a[7] = n.y
-	a[8] = n.z
-	a[9] = state.mode
-	a[10] = id & 0xFFFFFFFF
-	a[11] = id >> 32
-	a[12] = height
-	a[13] = 1.0 if rest_ok else 0.0
-	a[14] = _rest_position.x
-	a[15] = _rest_position.y
-	a[16] = _rest_position.z
+	a[0] = p.x; a[1] = p.y; a[2] = p.z; a[3] = v.x; a[4] = v.y; a[5] = v.z; a[6] = n.x; a[7] = n.y; a[8] = n.z
+	a[9] = state.mode; a[10] = id & 0xFFFFFFFF; a[11] = id >> 32; a[12] = height; a[13] = 1.0 if rest_ok else 0.0
+	a[14] = _rest_position.x; a[15] = _rest_position.y; a[16] = _rest_position.z
 	var r := body.native_tick(0, a, tun)
 	if r.size() < 23:
 		return false
@@ -289,14 +275,9 @@ func _fill_values_into(out: PackedFloat64Array) -> void:
 	var e := _effects
 	if out.size() != 9:
 		out.resize(9)
-	out[0] = (1 if e.deny_move else 0) | (2 if e.deny_jump else 0) | (4 if e.deny_crouch else 0)
-	out[1] = e.jump
-	out[2] = t.jump_velocity()
-	out[3] = e.max_speed
-	out[4] = e.friction
-	out[5] = e.accelerate
-	out[6] = t.air_accelerate * e.air_accelerate
-	out[7] = t.gravity * e.gravity
+	out[0] = (1 if e.deny_move else 0) | (2 if e.deny_jump else 0) | (4 if e.deny_crouch else 0); out[1] = e.jump
+	out[2] = t.jump_velocity(); out[3] = e.max_speed; out[4] = e.friction; out[5] = e.accelerate
+	out[6] = t.air_accelerate * e.air_accelerate; out[7] = t.gravity * e.gravity
 	out[8] = t.gravity * t.wall_run_gravity_scale * e.gravity
 
 
@@ -339,11 +320,8 @@ func _consts_keep(c: PackedFloat64Array, vals: PackedFloat64Array) -> void:
 	_consts_speed = _fill_speed
 	_consts_surface = s
 	_consts_push = s.push
-	_consts_scales[0] = s.jump_scale
-	_consts_scales[1] = s.max_speed_scale
-	_consts_scales[2] = s.friction_scale
+	_consts_scales[0] = s.jump_scale; _consts_scales[1] = s.max_speed_scale; _consts_scales[2] = s.friction_scale
 	_consts_scales[3] = s.accelerate_scale
-
 	_mstate.set_consts(vals)
 
 
@@ -406,42 +384,16 @@ func _native_tick_post(
 	if _post_in.size() != 36:
 		_post_in.resize(36)
 	var a := _post_in
-	a[0] = p.x
-	a[1] = p.y
-	a[2] = p.z
-	a[3] = v.x
-	a[4] = v.y
-	a[5] = v.z
-	a[6] = n.x
-	a[7] = n.y
-	a[8] = n.z
-	a[9] = state.mode
-	a[10] = id & 0xFFFFFFFF
-	a[11] = id >> 32
-	a[12] = _height(state)
-	a[13] = delta
-	a[14] = flags
-	a[15] = command.move.x
-	a[16] = command.move.y
-	a[17] = state.yaw
-	a[18] = tunables.speed_for(buttons, load_fraction)
-	a[19] = _effects.max_speed
-	a[20] = _surface.max_speed_scale
-	a[21] = tunables.slide_friction if sliding else tunables.friction
-	a[22] = _surface.friction_scale
+	a[0] = p.x; a[1] = p.y; a[2] = p.z; a[3] = v.x; a[4] = v.y; a[5] = v.z; a[6] = n.x; a[7] = n.y; a[8] = n.z
+	a[9] = state.mode; a[10] = id & 0xFFFFFFFF; a[11] = id >> 32; a[12] = _height(state); a[13] = delta; a[14] = flags
+	a[15] = command.move.x; a[16] = command.move.y; a[17] = state.yaw
+	a[18] = tunables.speed_for(buttons, load_fraction); a[19] = _effects.max_speed; a[20] = _surface.max_speed_scale
+	a[21] = tunables.slide_friction if sliding else tunables.friction; a[22] = _surface.friction_scale
 	a[23] = _effects.friction
 	a[24] = (tunables.slide_accelerate if sliding else tunables.accelerate) * _surface.accelerate_scale * _effects.accelerate
-	a[25] = tunables.air_accelerate * _effects.air_accelerate
-	a[26] = push.x
-	a[27] = push.y
-	a[28] = push.z
-	a[29] = tunables.gravity * _effects.gravity
-	a[30] = start_position.x
-	a[31] = start_position.y
-	a[32] = start_position.z
-	a[33] = start_velocity.x
-	a[34] = start_velocity.y
-	a[35] = start_velocity.z
+	a[25] = tunables.air_accelerate * _effects.air_accelerate; a[26] = push.x; a[27] = push.y; a[28] = push.z
+	a[29] = tunables.gravity * _effects.gravity; a[30] = start_position.x; a[31] = start_position.y
+	a[32] = start_position.z; a[33] = start_velocity.x; a[34] = start_velocity.y; a[35] = start_velocity.z
 	var r := body.native_tick(1, a, tun)
 	if r.size() < 23:
 		return false
@@ -745,19 +697,8 @@ func batch_rest_bits(state: GSFpsState) -> int:
 		if _rest_in.size() != 13:
 			_rest_in.resize(13)
 		var a := _rest_in
-		a[0] = 1.0
-		a[1] = p.x
-		a[2] = p.y
-		a[3] = p.z
-		a[4] = v.x
-		a[5] = v.y
-		a[6] = v.z
-		a[7] = n.x
-		a[8] = n.y
-		a[9] = n.z
-		a[10] = id & 0xFFFFFFFF
-		a[11] = id >> 32
-		a[12] = _rest_height
+		a[0] = 1.0; a[1] = p.x; a[2] = p.y; a[3] = p.z; a[4] = v.x; a[5] = v.y; a[6] = v.z; a[7] = n.x; a[8] = n.y
+		a[9] = n.z; a[10] = id & 0xFFFFFFFF; a[11] = id >> 32; a[12] = _rest_height
 		_mstate.set_rest(a)
 		_rest_native = true
 	return reuse | 1
@@ -808,72 +749,3 @@ func batch_crouch_now(state: GSFpsState, command: GSFpsCommand, delta: float) ->
 	if _crouch_pending:
 		_crouch_pending = false
 		_update_crouch(state, command, delta)
-
-
-## Moves the crouch fraction toward what the player is holding, if it fits.
-## Standing up is attempted, tested and abandoned for this tick if it does not fit, so a player under a low ceiling stays crouched and stands once clear.
-func _update_crouch(
-	state: GSFpsState,
-	command: GSFpsCommand,
-	delta: float
-) -> void:
-	state.crouch_held = (
-		tunables.can_crouch
-		and not _effects.deny_crouch
-		and command.is_pressed(GSFpsCommand.BUTTON_CROUCH)
-	)
-
-	var target := 1.0 if state.crouch_held else 0.0
-
-	if is_equal_approx(state.crouch_fraction, target):
-		state.crouch_fraction = target
-		return
-
-	var airborne := state.mode != GSFpsState.Mode.GROUND
-	var instant := tunables.crouch_transition_time <= 0.0 or (
-		airborne and tunables.instant_air_crouch and state.crouch_held
-	)
-
-	var next := target
-	if not instant:
-		var rate := 1.0 / tunables.crouch_transition_time
-		next = move_toward(state.crouch_fraction, target, rate * delta)
-
-	if next >= state.crouch_fraction:
-		# Getting smaller. Always fits.
-		_set_crouch(state, next, airborne)
-		return
-
-	# Getting larger: the capsule has to have somewhere to grow into.
-	var height := tunables.height_at(next)
-	var probe := _capsule_centre(_position_for_crouch(state, next, airborne), height)
-
-	if body.overlaps(probe, height, tunables.radius):
-		# Blocked. Hold at the current fraction and try again next tick; the player
-		# is under something and standing would put them inside it.
-		return
-
-	_set_crouch(state, next, airborne)
-
-
-## Applies a new crouch fraction, moving the body to keep the right end fixed.
-## On the ground the feet stay put and the head moves; airborne the head stays put and the feet come up (the crouch-jump, which clears a ledge a standing jump cannot).
-func _set_crouch(state: GSFpsState, fraction: float, airborne: bool) -> void:
-	state.position = _position_for_crouch(state, fraction, airborne)
-	state.crouch_fraction = fraction
-
-
-func _position_for_crouch(
-	state: GSFpsState,
-	fraction: float,
-	airborne: bool
-) -> Vector3:
-	if not airborne:
-		return state.position
-
-	var current := tunables.height_at(state.crouch_fraction)
-	var wanted := tunables.height_at(fraction)
-
-	var moved := state.position
-	moved.y += current - wanted
-	return moved
