@@ -3,6 +3,7 @@ extends RefCounted
 ## State and the modifier, mode and surface registries of [GSFpsMotor], kept apart so the simulation file stays small.
 
 const CHANNEL := "fps.motor"
+const _Statics := preload("gs_fps_motor_statics.gd")
 
 ## Fraction of a sweep's length treated as untrustworthy at its far end.
 ## cast_motion's tolerance is relative to the sweep: on the 35 cm snap probe it can place the player
@@ -146,11 +147,19 @@ var perf_caches: bool = true:
 			body.perf_caches = value
 
 ## Whether a plain GROUND or AIR tick runs its start (depenetrate, ground check) and its end (friction, wish move, gravity or push, clamp, slide, ground check) in GameSpice Sim's native motor ([code]GSSimFpsBody.motor_pre/motor_post[/code]), when the body can ([method GSFpsBody.native_tick]); the jump, wall and slide moves between stay here. Same bits as this script (examples/motor_native_tick_parity.gd). On by default (API 27); a game's operator switch may turn it off, and a body with no library answers in script. Not used with [member surfaces] or a wall run's end of tick; edge friction above 1 runs natively with gs-sim's [code]GSSimFpsBody.has_edge_friction[/code] (the end of tick reads it from [method _native_full_tun]'s tail), else in script. With [member profile] on, the native start is charged to the depenetrate phase and the native end to the move phase.
-static var native_tick: bool = true
+static var native_tick: bool:
+	get:
+		return _Statics.native_tick
+	set(value):
+		_Statics.native_tick = value
 
 ## With [member native_tick], run the whole tick from the start ground check to the end one in one native call when the
 ## library has it ([method GSFpsPhysicsBody.native_full_available]); off runs only the two halves natively.
-static var native_full: bool = true
+static var native_full: bool:
+	get:
+		return _Statics.native_full
+	set(value):
+		_Statics.native_full = value
 
 ## Per-phase microseconds of [method GSFpsMotor.simulate], filled only while [member profile] is on (a micro-benchmark and the server operator's debug flag). Index names are in [constant PHASES].
 static var profile: bool = false

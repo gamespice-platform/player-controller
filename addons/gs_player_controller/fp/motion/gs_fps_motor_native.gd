@@ -20,7 +20,7 @@ func _native_tick_tun(state: GSFpsState) -> PackedFloat64Array:
 
 ## [method _native_tick_tun] whatever the mode: empty where the motor may not tick natively at all.
 func _native_tun_now() -> PackedFloat64Array:
-	if not native_tick or surfaces != null or (tunables.edge_friction > 1.0 and not _native_edge_friction()):
+	if not _Statics.native_tick or surfaces != null or (tunables.edge_friction > 1.0 and not _native_edge_friction()):
 		return PackedFloat64Array()
 	if tunables != _tun_for or tunables.revision != _tun_rev:
 		_tun_cache = _build_tick_tun()
@@ -39,21 +39,14 @@ var _tun_for: GSFpsTunables = null
 var _tun_rev := -1
 
 
-## -1 not asked yet, else whether GameSpice Sim's whole tick applies [member GSFpsTunables.edge_friction]
-## ([code]GSSimFpsBody.has_edge_friction[/code]); without it a motor with edge friction ticks in script.
-static var _native_edge_known: int = -1
-
-
 func _native_edge_friction() -> bool:
-	if _native_edge_known < 0:
-		_native_edge_known = 1 if (
+	if _Statics.edge_known < 0:
+		_Statics.edge_known = 1 if (
 			ClassDB.class_exists(&"GSSimFpsBody") and ClassDB.class_has_method(&"GSSimFpsBody", &"has_edge_friction")
 		) else 0
-	return _native_edge_known == 1
+	return _Statics.edge_known == 1
 
 
-## -1 not asked yet, else whether GameSpice Sim's whole tick runs a custom mode's tail ([code]has_swim[/code], API 56).
-static var _native_custom_known: int = -1
 ## Custom-mode ticks GameSpice Sim ran whole ([method GSFpsMoveMode._native_tail]), alone or in the batch.
 var custom_native_ticks: int = 0
 ## Set by [method batch_prepare] around the head: a custom mode that may run natively leaves its tick to the batch, and
@@ -66,11 +59,11 @@ var _custom_tun := PackedFloat64Array()
 
 ## [member _custom_tun] with [param custom]'s tail written in, or empty to run its [code]_simulate[/code].
 func _native_custom_tun(state: GSFpsState, command: GSFpsCommand, custom: RefCounted) -> PackedFloat64Array:
-	if _native_custom_known < 0:
-		_native_custom_known = 1 if (
+	if _Statics.custom_known < 0:
+		_Statics.custom_known = 1 if (
 			ClassDB.class_exists(&"GSSimFpsBody") and ClassDB.class_has_method(&"GSSimFpsBody", &"has_swim")
 		) else 0
-	if _native_custom_known == 0 or not native_full or _native_tun_now().is_empty():
+	if _Statics.custom_known == 0 or not _Statics.native_full or _native_tun_now().is_empty():
 		return PackedFloat64Array()
 	# gs-sim reads the tail at SWIM_TUN_AT (84), just after the edge friction's three values.
 	if _custom_tun.size() < 84:
@@ -645,8 +638,6 @@ const EVENT_SLIDE := 512
 const EVENT_WALL_RUN := 1024
 ## [member batch_events] as the controller's tick end took it ([method batch_events_take]) for [method may_change].
 var tick_events: int = 0
-## Per controller script: whether it overrides [code]_on_pre_simulate[/code], which may write the state after the snapshot.
-static var _pre_own := {}
 
 
 ## The controller's tick start: clears the events and allows them unless its [param script] overrides
@@ -655,10 +646,11 @@ func batch_events_begin(script: Script, external: Vector3) -> void:
 	batch_events = 0
 	tick_events = 0
 	batch_before = false
-	if not _pre_own.has(script):
+	var id := script.get_instance_id()
+	if not _Statics.pre_own.has(id):
 		var own := script.get_script_method_list().filter(func(m): return m["name"] == "_on_pre_simulate")
-		_pre_own[script] = own.size() > 1
-	batch_events_allowed = not _pre_own[script] and external == Vector3.ZERO
+		_Statics.pre_own[id] = own.size() > 1
+	batch_events_allowed = not _Statics.pre_own[id] and external == Vector3.ZERO
 
 
 ## The controller's tick end: moves [member batch_events] to [member tick_events].

@@ -90,7 +90,7 @@ func batch_prepare(
 		return _batch_defer(state, command, delta)
 	var tick_tun := _native_tick_tun(state)
 	if (
-		tick_tun.is_empty() or not native_full or _wall_jump_run_in_script(state)
+		tick_tun.is_empty() or not _Statics.native_full or _wall_jump_run_in_script(state)
 	):
 		return _batch_defer(state, command, delta)
 	var at := row * meta_len
@@ -319,7 +319,7 @@ func _simulate_tail(state: GSFpsState, command: GSFpsCommand, delta: float, crou
 
 	# The tick's start and end in GameSpice Sim when it can (see [member native_tick]); empty to run them here.
 	var tick_tun := _native_tick_tun(state)
-	var whole := not tick_tun.is_empty() and native_full
+	var whole := not tick_tun.is_empty() and _Statics.native_full
 	if whole and _wall_jump_run_in_script(state):
 		whole = false
 		wall_jump_script_ticks += 1
