@@ -144,7 +144,7 @@ func _note_missing(action: StringName) -> void:
 		return
 
 	_missing[action] = true
-	GSLog.debug(CHANNEL, "no such input action", {"action": String(action)})
+	GSLog.debug(CHANNEL, "no such input action", {"action": String(action)})  # perf-lint: allow alloc once per missing action
 
 
 ## Which actions this project has not defined. For a settings screen or a bug report.

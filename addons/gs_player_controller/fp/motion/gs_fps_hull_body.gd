@@ -106,7 +106,7 @@ func _sync() -> void:
 func _hull_list() -> Array:
 	if _in_tick and _gathered:
 		return _boxes
-	_boxes = hulls_fn.call() if hulls_fn.is_valid() else []
+	_boxes = hulls_fn.call() if hulls_fn.is_valid() else []  # perf-lint: allow all injected hull source, once per tick (cached in _boxes)
 	_gathered = _in_tick
 	_sent = false
 	_coarse_valid = false

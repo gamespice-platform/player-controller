@@ -328,7 +328,7 @@ static var _unpacker_ok := -1
 static func _native_unpacker() -> bool:
 	if _unpacker_ok < 0:
 		var packer := _native_packer()
-		_unpacker_ok = 1 if packer != null and packer.has_method(&"unpack") else 0
+		_unpacker_ok = 1 if packer != null and packer.has_method(&"unpack") else 0  # perf-lint: allow dynamic_call answer cached in _unpacker_ok
 	return _unpacker_ok == 1
 
 
@@ -338,7 +338,7 @@ static var _exact_ok := -1
 ## Whether the native packer also has [code]unpack_exact[/code] (push_core with an exact record in one call).
 static func _native_exact() -> bool:
 	if _exact_ok < 0:
-		_exact_ok = 1 if _native_unpacker() and _packer.has_method(&"unpack_exact") else 0
+		_exact_ok = 1 if _native_unpacker() and _packer.has_method(&"unpack_exact") else 0  # perf-lint: allow dynamic_call answer cached in _exact_ok
 	return _exact_ok == 1
 
 
@@ -411,7 +411,7 @@ static func _carrier_has(target: Variant) -> int:
 		has |= _HAS_TIMERS2
 	if &"net_stamina" in target:
 		has |= _HAS_STAMINA
-	if script != null and not (target as Object).has_method(&"_get"):
+	if script != null and not (target as Object).has_method(&"_get"):  # perf-lint: allow dynamic_call once per carrier script, cached in _carriers
 		_carriers[script] = has
 	return has
 

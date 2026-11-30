@@ -122,7 +122,7 @@ func copy_intent() -> GSPlayerIntent:
 	i.tick = tick
 	i.view_yaw = view_yaw
 	i.view_pitch = view_pitch
-	i.extra = extra.duplicate(true)
+	i.extra = extra.duplicate(true)  # perf-lint: allow alloc a copy must not share extra with the original
 	return i
 
 

@@ -27,3 +27,8 @@ cold+: cvar_specs|state_specs
 cold+: ^(from_physics|from_dict|apply_to|apply_exceptions|_collect|activate)$
 # Called between loops to hand the batch a game's native table, never inside one.
 cold+: ^use_native$
+# Event-driven (a cvar, a key press, a controller switch, a spawn) or describe-only helpers: not per tick.
+cold+: ^(follow_cvars|set_cvar|apply_from|_members|_snapshot|next_mode|apply_hull)$
+cold+: ^(_describe_wall|button_names|button_of|rewind_specs2?|stamina_specs)$
+cold+: ^(_resolve_nodes|get_stats_facts|set_extra_excludes|_exclude_list|handover_state|available|refresh)$
+cold+: ^(copy_for_simulation|copy_filters_to|for_node)$

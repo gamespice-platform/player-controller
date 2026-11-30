@@ -294,7 +294,7 @@ func add_modifier(state: GSFpsState, id: StringName) -> bool:
 	var definition: GSFpsModifier = modifier_defs.get(id)
 
 	if index < 0 or definition == null:
-		GSLog.warn(CHANNEL, "unknown modifier", {"id": String(id)})
+		GSLog.warn(CHANNEL, "unknown modifier", {"id": String(id)})  # perf-lint: allow alloc error path: an unknown modifier id
 		return false
 
 	var expiry := -1

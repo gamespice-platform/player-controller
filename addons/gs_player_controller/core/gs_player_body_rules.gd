@@ -37,7 +37,7 @@ var unlag: bool = false:
 
 ## Whether [param a] and [param b] stop at each other: [member solid], then [member pair_fn].
 func blocks(a: Variant, b: Variant) -> bool:
-	return solid and (not pair_fn.is_valid() or bool(pair_fn.call(a, b)))
+	return solid and (not pair_fn.is_valid() or bool(pair_fn.call(a, b)))  # perf-lint: allow dynamic_call the game's injected pair rule
 
 
 ## Re-announces [signal changed] after [member pair_fn]'s answers moved (a team change, a request).

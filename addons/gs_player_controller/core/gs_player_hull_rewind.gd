@@ -43,14 +43,14 @@ func rewind(mover: Variant, bodies: Dictionary, tick: int, mover_feet: Variant =
 		var body := bodies[key] as CollisionObject3D
 		if body == null or not is_instance_valid(body):
 			continue
-		var then: Variant = feet_fn.call(mover, key, tick)
+		var then: Variant = feet_fn.call(mover, key, tick)  # perf-lint: allow dynamic_call injected feet source (server ring or client view)
 		if not (then is Vector3):
 			continue
 		var rid := body.get_rid()
 		var now: Transform3D = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM)
 		var feet: Vector3 = then
 		if snap_fn.is_valid():
-			feet = snap_fn.call(feet)
+			feet = snap_fn.call(feet)  # perf-lint: allow dynamic_call injected snap rule
 		if feet.is_equal_approx(now.origin):
 			continue
 		if reach > 0.0 and mover_feet is Vector3 and _far(mover_feet, feet) and _far(mover_feet, now.origin):
@@ -79,9 +79,9 @@ func restore() -> int:
 ## runs it against the present.
 func around(rules: GSPlayerBodyRules, mover: Variant, bodies: Dictionary, tick: int, work: Callable, mover_feet: Variant = null) -> Variant:
 	if rules == null or not rules.solid or not rules.unlag:
-		return work.call()
+		return work.call()  # perf-lint: allow dynamic_call the caller's work, run inside the rewind
 	var _n := rewind(mover, bodies, tick, mover_feet)
-	var result: Variant = work.call()
+	var result: Variant = work.call()  # perf-lint: allow dynamic_call the caller's work, run inside the rewind
 	var _back := restore()
 	return result
 

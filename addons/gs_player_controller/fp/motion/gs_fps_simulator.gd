@@ -68,11 +68,11 @@ func step(state: GSFpsState, command: GSFpsCommand) -> int:
 	motor.simulate(state, command, delta)
 	var event := EVENT_NONE
 	if mechanics.is_valid():
-		event = int(mechanics.call(state, motor, delta, start))
+		event = int(mechanics.call(state, motor, delta, start))  # perf-lint: allow dynamic_call the bot's injected mechanics
 	steps += 1
 	usec += Time.get_ticks_usec() - began
 	if event == EVENT_NONE and oracle.is_valid():
-		event = int(oracle.call(state))
+		event = int(oracle.call(state))  # perf-lint: allow dynamic_call the bot's injected oracle
 	return event
 
 

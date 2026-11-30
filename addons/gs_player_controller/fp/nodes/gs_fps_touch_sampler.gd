@@ -101,7 +101,7 @@ func handle_event(event: InputEvent) -> void:
 
 func _handle_touch(event: InputEventScreenTouch) -> void:
 	if event.pressed:
-		if ignore_fn.is_valid() and ignore_fn.call(event.position):
+		if ignore_fn.is_valid() and ignore_fn.call(event.position):  # perf-lint: allow dynamic_call the game's injected touch filter
 			return
 		if event.position.x < _screen_width * move_zone:
 			if _move_finger == -1:

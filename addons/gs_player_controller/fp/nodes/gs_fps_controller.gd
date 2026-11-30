@@ -458,7 +458,7 @@ func _physics_process(delta: float) -> void:
 		GSLog.debug(
 			CHANNEL,
 			"tick budget exhausted; dropping simulation time",
-			{"dropped": "%.3f s" % _accumulator}
+			{"dropped": "%.3f s" % _accumulator}  # perf-lint: allow all only on a frame that overran the tick budget
 		)
 		_accumulator = 0.0
 

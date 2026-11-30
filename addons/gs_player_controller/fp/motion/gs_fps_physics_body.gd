@@ -10,7 +10,7 @@ static func for_node(node: Node3D) -> GSFpsPhysicsBody:
 	# its base, cuts Godot 4.7.2's exit teardown short and leaks every script loaded before
 	# it. See docs/gdscript-hazards.md, "A script that names itself".
 	var body := new()
-	body.bind(node)
+	body.bind(node)  # perf-lint: allow dynamic_call GSFpsPhysicsBody.bind, a method of that name, not Callable.bind
 	return body
 
 
@@ -465,7 +465,7 @@ func copy_for_simulation() -> GSFpsBody:
 	if _owner == null or not _owner.is_inside_tree():
 		return null
 	var copy: GSFpsPhysicsBody = (get_script() as GDScript).new()
-	if not copy.bind(_owner).ok:
+	if not copy.bind(_owner).ok:  # perf-lint: allow dynamic_call GSFpsPhysicsBody.bind, a method of that name, not Callable.bind
 		return null
 	return copy_filters_to(copy)
 

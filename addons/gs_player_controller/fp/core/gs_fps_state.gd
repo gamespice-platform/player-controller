@@ -202,7 +202,7 @@ static func mode_name(id: int, motor: RefCounted = null) -> String:  # a GSFpsMo
 		if custom != null:
 			return String(custom._name())
 
-	return "mode#%d" % id
+	return "mode#%d" % id  # perf-lint: allow string_build fallback for a mode id no motor names
 
 
 func is_grounded() -> bool:
@@ -258,13 +258,13 @@ func horizontal_speed() -> float:
 
 
 func copy_from(other: GSFpsState) -> void:
-	_f = other._f.duplicate()
+	_f = other._f.duplicate()  # perf-lint: allow alloc copy required: aliasing would let a rewind write through
 	batch_dirty = true
 	pitch = other.pitch
 	surface = other.surface
 	# Two empty lists are already equal: a duplicate of nothing allocates an Array to be thrown away next tick.
 	if not (modifiers.is_empty() and other.modifiers.is_empty()):
-		modifiers = other.modifiers.duplicate()
+		modifiers = other.modifiers.duplicate()  # perf-lint: allow alloc copy required: aliasing would let a rewind write through
 	ground_ticks = other.ground_ticks
 	stamina = other.stamina
 	stamina_exhausted = other.stamina_exhausted

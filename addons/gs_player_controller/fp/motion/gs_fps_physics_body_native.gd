@@ -61,14 +61,14 @@ func _nat() -> Object:
 			_native.begin_tick()
 	if not _static_world_sent:
 		_static_world_sent = true
-		if _native.has_method(&"set_static_world"):
+		if _native.has_method(&"set_static_world"):  # perf-lint: allow dynamic_call once, when the world is sent
 			_native.set_static_world(_static_world)
 	if _native_space != _space:
 		_native_space = _space
 		_native.set_space(_space)
 	if exclude != _native_exclude:
 		_native.set_exclude(exclude)
-		_native_exclude = exclude.duplicate()
+		_native_exclude = exclude.duplicate()  # perf-lint: allow alloc only when the exclude list changed
 	return _native
 
 
@@ -379,7 +379,7 @@ func revalidate() -> bool:
 	if threaded_physics and not Engine.is_in_physics_frame():
 		return false
 
-	var space := _owner.get_world_3d().direct_space_state
+	var space := _owner.get_world_3d().direct_space_state  # perf-lint: allow singleton_lookup only while the space is unknown
 
 	if space == null:
 		return false

@@ -159,7 +159,7 @@ func character_body() -> CharacterBody3D:
 	_body = player().body() as CharacterBody3D
 
 	if _body == null:
-		GSLog.warn(TPS_CHANNEL, "no CharacterBody3D for this player", {
+		GSLog.warn(TPS_CHANNEL, "no CharacterBody3D for this player", {  # perf-lint: allow alloc warning when the player has no body
 			"player": player().player_key,
 		})
 

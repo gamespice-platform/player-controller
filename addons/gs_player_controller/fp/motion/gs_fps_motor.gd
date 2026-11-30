@@ -151,12 +151,12 @@ func _batch_custom(
 func batch_refill(state: GSFpsState, command: GSFpsCommand, delta: float, input: PackedFloat64Array, row: int) -> void:
 	if batch_clocks != 0:
 		var o := row * 55
-		var now := []
+		var now := []  # perf-lint: allow alloc rare path: only when the game moved a player between prepare and run
 		for f: Array in _CLOCK_FIELDS:
 			now.append(state.get(f[0]))
 		for i in _CLOCK_FIELDS.size():
 			state.set(_CLOCK_FIELDS[i][0], type_convert(input[o + _CLOCK_FIELDS[i][1]], typeof(now[i])))
-		var sent := []
+		var sent := []  # perf-lint: allow alloc rare path: only when the game moved a player between prepare and run
 		for f: Array in _CLOCK_FIELDS:
 			sent.append(state.get(f[0]))
 		_batch_settle(state, command, delta)
@@ -689,7 +689,7 @@ func _categorise_ground_settled(state: GSFpsState) -> bool:
 			GSLog.debug(
 				CHANNEL,
 				"was embedded in geometry; lifted clear",
-				{"position": str(state.position)}
+				{"position": str(state.position)}  # perf-lint: allow all log only on a tick that found the player embedded
 			)
 			var recovered := _sweep(_capsule_centre(state.position, height), probe, height)
 			if recovered.hit and _is_floor(recovered.normal):
@@ -702,7 +702,7 @@ func _categorise_ground_settled(state: GSFpsState) -> bool:
 			GSLog.debug(
 				CHANNEL,
 				"ground probe missed while embedded; staying grounded",
-				{"position": str(state.position)}
+				{"position": str(state.position)}  # perf-lint: allow all log only on a tick that found the player embedded
 			)
 
 		state.mode = GSFpsState.Mode.GROUND
@@ -721,8 +721,9 @@ func _surface_id_for(collider_id: int) -> StringName:
 	if surfaces == null or collider_id == 0 or not surface_resolver.is_valid():
 		return &""
 
-	var resolved: Variant = surface_resolver.call(collider_id)
-	return resolved if resolved is StringName else StringName(str(resolved))
+	var resolved: Variant = surface_resolver.call(collider_id)  # perf-lint: allow dynamic_call the game's injected resolver
+	return resolved if resolved is StringName else StringName(str(resolved))  # perf-lint: allow all fallback for a resolver answering a String
+
 
 
 ## Applies a jump if one is owed. Returns whether it fired.
