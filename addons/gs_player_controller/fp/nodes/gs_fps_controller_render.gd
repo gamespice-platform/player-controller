@@ -22,13 +22,10 @@ func render_state(alpha: float = -1.0) -> GSFpsState:
 	if alpha < 0.0:
 		if drive == Drive.LOCAL:
 			alpha = clampf(_accumulator / (1.0 / float(tick_rate)), 0.0, 1.0)
-		elif (
-			render_clock != null and is_instance_valid(render_clock)
-			and render_clock.has_method(&"render_alpha")
-		):
+		elif _clock_alpha_ok():
 			# By name: the clock is GameSpice Net's, which this addon does not depend on, and
 			# one older than `render_alpha` leaves the engine's fraction in charge.
-			var from_clock := float(render_clock.call(&"render_alpha"))
+			var from_clock := _clock_alpha()
 			alpha = clampf(from_clock, 0.0, 1.0)
 			beyond = clampf(from_clock, -1.0, 2.0) - alpha
 		else:
@@ -64,8 +61,8 @@ func render_position(alpha: float = -1.0) -> Vector3:
 	if alpha < 0.0:
 		if drive == Drive.LOCAL:
 			alpha = _accumulator / (1.0 / float(tick_rate))
-		elif render_clock != null and is_instance_valid(render_clock) and render_clock.has_method(&"render_alpha"):
-			var from_clock := float(render_clock.call(&"render_alpha"))
+		elif _clock_alpha_ok():
+			var from_clock := _clock_alpha()
 			alpha = clampf(from_clock, 0.0, 1.0)
 			beyond = clampf(from_clock, -1.0, 2.0) - alpha
 		else:
@@ -76,3 +73,27 @@ func render_position(alpha: float = -1.0) -> Vector3:
 	if beyond < 0.0 and _position_two_back.is_finite():
 		return _position_two_back.lerp(_previous_state.position, 1.0 + beyond)
 	return _previous_state.position.lerp(state.position, alpha)
+
+
+# The clock's `render_alpha`, looked up once per clock rather than by name every frame.
+var _alpha_clock_id := 0
+var _alpha_fn := Callable()
+
+
+## Whether [member render_clock] is live and has `render_alpha`. Rechecked only when the clock changes.
+func _clock_alpha_ok() -> bool:
+	if render_clock == null or not is_instance_valid(render_clock):
+		return false
+	var id := render_clock.get_instance_id()
+	if id != _alpha_clock_id:
+		_alpha_clock_id = id
+		_alpha_fn = Callable()  # perf-lint: allow dynamic_call once per clock: forgets the last clock's method
+		if render_clock.has_method(&"render_alpha"):  # perf-lint: allow dynamic_call once per clock, cached below
+			_alpha_fn = Callable(render_clock, &"render_alpha")  # perf-lint: allow dynamic_call once per clock; the clock is GameSpice Net's, no static type across addons
+	return _alpha_fn.is_valid()
+
+
+## [member render_clock]'s `render_alpha()`; call after [method _clock_alpha_ok].
+func _clock_alpha() -> float:
+	return float(_alpha_fn.call())  # perf-lint: allow dynamic_call clock is GameSpice Net's, no static type across addons; Callable cached per clock
+
