@@ -102,8 +102,8 @@ func _members() -> Array[StringName]:
 	return out
 
 
-func _snapshot() -> Array:
-	var out: Array = []
+func _snapshot() -> Array[Variant]:
+	var out: Array[Variant] = []
 	for member in _members():
 		out.append(_held.get(member))
 	return out

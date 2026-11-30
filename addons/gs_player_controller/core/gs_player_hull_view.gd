@@ -60,7 +60,10 @@ func record(tick: int, positions: Dictionary) -> void:
 	if capacity <= 0:
 		return
 	for id: Variant in positions:
-		var by_tick: Dictionary = _feet.get_or_add(id, {})
+		if not _feet.has(id):
+			_feet[id] = {}  # perf-lint: allow alloc once per player, on their first recorded tick
+		var by_tick: Dictionary = _feet[id]
+
 		by_tick[tick] = _snap(positions[id])
 		by_tick.erase(tick - capacity)
 	if _feet.size() > positions.size():
@@ -97,7 +100,7 @@ func ring_near(id: Variant, render: float) -> Variant:
 func _miss() -> Variant:
 	counts["miss"] += 1
 	if int(counts["miss"]) % WARN_EVERY == 1:
-		GSLog.warn(CHANNEL, "a hull rewind asked for a tick the ring does not hold; the hull stays where it is", {"misses": counts["miss"], "capacity": capacity})
+		GSLog.warn(CHANNEL, "a hull rewind asked for a tick the ring does not hold; the hull stays where it is", {"misses": counts["miss"], "capacity": capacity})  # perf-lint: allow alloc rate-limited warning on a ring miss
 	return null
 
 
@@ -110,7 +113,7 @@ func _teleported() -> Variant:
 
 ## `(mover, other, tick) -> Vector3 or null` for [member rewind]: [param other]'s feet on [param mover]'s screen for its step at [param tick].
 func feet_for(mover: Variant, other: Variant, tick: int) -> Variant:
-	var sent: Variant = view_fn.call(mover) if view_fn.is_valid() else null
+	var sent: Variant = view_fn.call(mover) if view_fn.is_valid() else null  # perf-lint: allow dynamic_call injected view source
 	if not (sent is Array) or (sent as Array).size() < 4 or int(sent[0]) < 0:
 		counts["none"] += 1
 		return null
@@ -122,7 +125,7 @@ func feet_for(mover: Variant, other: Variant, tick: int) -> Variant:
 		return ring_between(other, older, older + span, render) if older >= 0 else ring_near(other, render)
 	if not client_fn.is_valid():
 		return null
-	var answer: Variant = client_fn.call(other, older, span, render)
+	var answer: Variant = client_fn.call(other, older, span, render)  # perf-lint: allow dynamic_call injected client feet source
 	counts["interp" if answer != null else "miss"] += 1
 	return answer
 
@@ -137,7 +140,7 @@ static func resolve(lag_q: int, command_tick: int, back: int, span: int, tick: i
 			older += int((render - float(older)) / float(span)) * span
 			if float(older) > render:
 				older -= span
-	return [render, older, span]
+	return [render, older, span]  # perf-lint: allow alloc public static contract returns an Array; lag compensation unchanged
 
 
 ## The lag half of the client's fill: quarter ticks between [param tick] and [param drawn] (the fractional tick the client draws the others at), clamped to `0..max_lag_q` (the command field's largest value). The game then asks its interpolator for `bracket_at(tick - lag_q / 4.0)` and passes it to [method bracket_for].
@@ -148,9 +151,9 @@ static func lag_q_for(tick: int, drawn: float, max_lag_q: int) -> int:
 ## The bracket half of the fill: `[back, span]` for [param bracket] (`Vector2i(older, newer)`, x < 0: none) at [param tick] if both fit the command's bit widths [param back_bits] and [param span_bits], else `[-1, 0]` (left out, never wrapped).
 static func bracket_for(tick: int, bracket: Vector2i, back_bits: int, span_bits: int) -> Array:
 	if bracket.x >= 0 and tick - bracket.x < (1 << back_bits) and bracket.y - bracket.x < (1 << span_bits):
-		return [tick - bracket.x, bracket.y - bracket.x]
-	return [-1, 0]
+		return [tick - bracket.x, bracket.y - bracket.x]  # perf-lint: allow alloc public static contract returns an Array; lag compensation unchanged
+	return [-1, 0]  # perf-lint: allow alloc public static contract returns an Array; lag compensation unchanged
 
 
 func _snap(feet: Vector3) -> Vector3:
-	return snap_fn.call(feet) if snap_fn.is_valid() else feet
+	return snap_fn.call(feet) if snap_fn.is_valid() else feet  # perf-lint: allow dynamic_call injected snap rule
