@@ -107,10 +107,27 @@ func _native_tick_pre(state: GSFpsState, tun: PackedFloat64Array) -> bool:
 	var v := state.velocity
 	var n := state.ground_normal
 	var id := state.ground_id
-	var r := body.native_tick(0, PackedFloat64Array([
-		p.x, p.y, p.z, v.x, v.y, v.z, n.x, n.y, n.z, state.mode, id & 0xFFFFFFFF, id >> 32, height,
-		1.0 if rest_ok else 0.0, _rest_position.x, _rest_position.y, _rest_position.z,
-	]), tun)
+	if _pre_in.size() != 17:
+		_pre_in.resize(17)
+	var a := _pre_in
+	a[0] = p.x
+	a[1] = p.y
+	a[2] = p.z
+	a[3] = v.x
+	a[4] = v.y
+	a[5] = v.z
+	a[6] = n.x
+	a[7] = n.y
+	a[8] = n.z
+	a[9] = state.mode
+	a[10] = id & 0xFFFFFFFF
+	a[11] = id >> 32
+	a[12] = height
+	a[13] = 1.0 if rest_ok else 0.0
+	a[14] = _rest_position.x
+	a[15] = _rest_position.y
+	a[16] = _rest_position.z
+	var r := body.native_tick(0, a, tun)
 	if r.size() < 23:
 		return false
 	_rest_valid = false
@@ -120,6 +137,13 @@ func _native_tick_pre(state: GSFpsState, tun: PackedFloat64Array) -> bool:
 	if flags & 2 != 0:
 		reused_ground_ticks += 1
 	return true
+
+
+## The input rows of [method _native_tick_pre], [method _native_tick_post] and [method batch_rest_bits], kept and
+## overwritten each call rather than built: three arrays a player a tick fewer. The native side copies what it reads.
+var _pre_in := PackedFloat64Array()
+var _post_in := PackedFloat64Array()
+var _rest_in := PackedFloat64Array()
 
 
 ## Whether [method _reuse_rest] may reuse the last rest, for the native start: all it compares but the position.
@@ -140,8 +164,8 @@ func _native_full_tun(tun: PackedFloat64Array) -> PackedFloat64Array:
 	if not _tun_full_cache.is_empty():
 		return _tun_full_cache
 	var t := tunables
-	var full := tun.duplicate()
-	full.append_array(PackedFloat64Array([
+	var full := tun.duplicate()  # perf-lint: allow alloc built once per tunables revision, cached in _tun_full_cache
+	full.append_array(PackedFloat64Array([  # perf-lint: allow alloc built once per tunables revision, cached in _tun_full_cache
 		t.can_jump, t.auto_hop, t.jump_buffer_time, t.jump_cooldown, t.coyote_time, t.bhop_speed_cap_scale,
 		t.jump_adds_to_velocity,
 		t.launch_enabled, t.launch_button, t.launch_from_air, t.launch_velocity, t.launch_forward, t.launch_cooldown,
@@ -228,10 +252,12 @@ func _fill_full_extra(
 	a[o + 20] = command.move.x
 	a[o + 21] = command.move.y
 	a[o + 22] = state.yaw
-	var c := _fill_clean if _effects_clean else _fill_values()
-	if c.is_empty():
-		_fill_clean = _fill_values()
-		c = _fill_clean
+	var c := _fill_clean
+	if not _effects_clean:
+		_fill_values_into(_fill_dirty)
+		c = _fill_dirty
+	elif c.is_empty():
+		_fill_values_into(_fill_clean)
 	if bits and _consts_native and _consts_kept(c):
 		a[o + 13] = int(a[o + 13]) | 4
 		return
@@ -257,20 +283,29 @@ func _fill_full_extra(
 
 ## [method _fill_full_in]'s values only the tunables and the effects decide: the effect flags, jump scale, jump velocity,
 ## max speed, friction and accelerate scales, air accelerate, gravity and wall-run gravity.
-func _fill_values() -> PackedFloat64Array:
+## Written into [param out] (resized to 9), so a tick with effects reuses [member _fill_dirty] rather than building one.
+func _fill_values_into(out: PackedFloat64Array) -> void:
 	var t := tunables
 	var e := _effects
-	return PackedFloat64Array([
-		(1 if e.deny_move else 0) | (2 if e.deny_jump else 0) | (4 if e.deny_crouch else 0), e.jump, t.jump_velocity(),
-		e.max_speed, e.friction, e.accelerate, t.air_accelerate * e.air_accelerate, t.gravity * e.gravity,
-		t.gravity * t.wall_run_gravity_scale * e.gravity,
-	])
+	if out.size() != 9:
+		out.resize(9)
+	out[0] = (1 if e.deny_move else 0) | (2 if e.deny_jump else 0) | (4 if e.deny_crouch else 0)
+	out[1] = e.jump
+	out[2] = t.jump_velocity()
+	out[3] = e.max_speed
+	out[4] = e.friction
+	out[5] = e.accelerate
+	out[6] = t.air_accelerate * e.air_accelerate
+	out[7] = t.gravity * e.gravity
+	out[8] = t.gravity * t.wall_run_gravity_scale * e.gravity
 
 
-## [method _fill_values] kept while the effects are clean (all ones, [member _effects_clean]) and [member tunables] and
+## [method _fill_values_into]'s values kept while the effects are clean (all ones, [member _effects_clean]) and [member tunables] and
 ## its [member GSFpsTunables.revision] stay, and the last [method GSFpsTunables.speed_for] with its buttons and load:
 ## about a dozen reads and two calls a player a tick.
 var _fill_clean := PackedFloat64Array()
+## [method _fill_values_into]'s buffer for a tick whose effects are not clean.
+var _fill_dirty := PackedFloat64Array()
 var _fill_for: GSFpsTunables = null
 var _fill_rev := -1
 var _fill_buttons := -1
@@ -300,11 +335,15 @@ func _consts_kept(c: PackedFloat64Array) -> bool:
 ## Hands the native state the values just written and remembers what they were made from.
 func _consts_keep(c: PackedFloat64Array, vals: PackedFloat64Array) -> void:
 	var s := _surface
-	_consts_c = c.duplicate()
+	_consts_c = c.duplicate()  # perf-lint: allow alloc only when the kept values change; a copy, as c is a reused buffer
 	_consts_speed = _fill_speed
 	_consts_surface = s
 	_consts_push = s.push
-	_consts_scales = PackedFloat64Array([s.jump_scale, s.max_speed_scale, s.friction_scale, s.accelerate_scale])
+	_consts_scales[0] = s.jump_scale
+	_consts_scales[1] = s.max_speed_scale
+	_consts_scales[2] = s.friction_scale
+	_consts_scales[3] = s.accelerate_scale
+
 	_mstate.set_consts(vals)
 
 
@@ -364,16 +403,46 @@ func _native_tick_post(
 	var n := state.ground_normal
 	var id := state.ground_id
 	var push := _surface.push
-	var r := body.native_tick(1, PackedFloat64Array([
-		p.x, p.y, p.z, v.x, v.y, v.z, n.x, n.y, n.z, state.mode, id & 0xFFFFFFFF, id >> 32, _height(state),
-		delta, flags, command.move.x, command.move.y, state.yaw,
-		tunables.speed_for(buttons, load_fraction), _effects.max_speed, _surface.max_speed_scale,
-		tunables.slide_friction if sliding else tunables.friction, _surface.friction_scale, _effects.friction,
-		(tunables.slide_accelerate if sliding else tunables.accelerate) * _surface.accelerate_scale * _effects.accelerate,
-		tunables.air_accelerate * _effects.air_accelerate,
-		push.x, push.y, push.z, tunables.gravity * _effects.gravity,
-		start_position.x, start_position.y, start_position.z, start_velocity.x, start_velocity.y, start_velocity.z,
-	]), tun)
+	if _post_in.size() != 36:
+		_post_in.resize(36)
+	var a := _post_in
+	a[0] = p.x
+	a[1] = p.y
+	a[2] = p.z
+	a[3] = v.x
+	a[4] = v.y
+	a[5] = v.z
+	a[6] = n.x
+	a[7] = n.y
+	a[8] = n.z
+	a[9] = state.mode
+	a[10] = id & 0xFFFFFFFF
+	a[11] = id >> 32
+	a[12] = _height(state)
+	a[13] = delta
+	a[14] = flags
+	a[15] = command.move.x
+	a[16] = command.move.y
+	a[17] = state.yaw
+	a[18] = tunables.speed_for(buttons, load_fraction)
+	a[19] = _effects.max_speed
+	a[20] = _surface.max_speed_scale
+	a[21] = tunables.slide_friction if sliding else tunables.friction
+	a[22] = _surface.friction_scale
+	a[23] = _effects.friction
+	a[24] = (tunables.slide_accelerate if sliding else tunables.accelerate) * _surface.accelerate_scale * _effects.accelerate
+	a[25] = tunables.air_accelerate * _effects.air_accelerate
+	a[26] = push.x
+	a[27] = push.y
+	a[28] = push.z
+	a[29] = tunables.gravity * _effects.gravity
+	a[30] = start_position.x
+	a[31] = start_position.y
+	a[32] = start_position.z
+	a[33] = start_velocity.x
+	a[34] = start_velocity.y
+	a[35] = start_velocity.z
+	var r := body.native_tick(1, a, tun)
 	if r.size() < 23:
 		return false
 	var out := _native_tick_apply(state, r)
@@ -658,7 +727,7 @@ func batch_motor_state() -> Object:
 		if not ClassDB.class_exists(&"GSSimMotorState"):
 			return null
 		_mstate = ClassDB.instantiate(&"GSSimMotorState")
-		_consts_native = _mstate.has_method(&"set_consts")
+		_consts_native = _mstate.has_method(&"set_consts")  # perf-lint: allow dynamic_call once, when the native state is made
 	return _mstate
 
 
@@ -673,9 +742,23 @@ func batch_rest_bits(state: GSFpsState) -> int:
 		var v := _rest_velocity
 		var n := _rest_normal
 		var id := _rest_ground_id
-		_mstate.set_rest(PackedFloat64Array([
-			1.0, p.x, p.y, p.z, v.x, v.y, v.z, n.x, n.y, n.z, id & 0xFFFFFFFF, id >> 32, _rest_height,
-		]))
+		if _rest_in.size() != 13:
+			_rest_in.resize(13)
+		var a := _rest_in
+		a[0] = 1.0
+		a[1] = p.x
+		a[2] = p.y
+		a[3] = p.z
+		a[4] = v.x
+		a[5] = v.y
+		a[6] = v.z
+		a[7] = n.x
+		a[8] = n.y
+		a[9] = n.z
+		a[10] = id & 0xFFFFFFFF
+		a[11] = id >> 32
+		a[12] = _rest_height
+		_mstate.set_rest(a)
 		_rest_native = true
 	return reuse | 1
 
