@@ -68,7 +68,7 @@ func _nat() -> Object:
 		_trace_world_sent = true
 		if _trace_world != null:
 			_native.set_trace_mirror(_trace_world)
-		elif _native.has_method(&"clear_flat_world"):
+		elif _native.has_method(&"clear_flat_world"):  # perf-lint: allow dynamic_call once, when the world is sent
 			_native.clear_flat_world()
 	if _native_space != _space:
 		_native_space = _space
