@@ -538,10 +538,16 @@ func begin_tick(tick: int, delta: float) -> bool:
 	_previous_state.position = state.position
 	_previous_state.crouch_fraction = state.crouch_fraction
 
-	# One copy of the state columns (API 59) instead of six getter reads: the edges and the event row read mode, height,
-	# fall and the crouch, slide and wall-run columns back from it. A duplicate, as a packed array a Variant holds is
-	# shared: a plain assignment would see the motor's writes.
-	_before_f = state._f.duplicate()
+	# The six state columns the edges and the event row read back (API 59), copied straight from the column array into
+	# the preallocated _before_f instead of six getter reads. Copied by index, never assigned: a packed array a Variant
+	# holds is shared, so a plain assignment would see the motor's writes, and a duplicate allocates every tick.
+	var f := state._f
+	_before_f[_Cols.MODE] = f[_Cols.MODE]
+	_before_f[_Cols.POSITION + 1] = f[_Cols.POSITION + 1]
+	_before_f[_Cols.VELOCITY + 1] = f[_Cols.VELOCITY + 1]
+	_before_f[_Cols.CROUCH_FRACTION] = f[_Cols.CROUCH_FRACTION]
+	_before_f[_Cols.SLIDE_TIME] = f[_Cols.SLIDE_TIME]
+	_before_f[_Cols.WALL_RUN_TIME] = f[_Cols.WALL_RUN_TIME]
 	_before_surface = state.surface
 	_before_launches = motor.launches
 	_before_dashes = motor.dashes
