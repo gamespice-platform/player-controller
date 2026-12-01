@@ -721,8 +721,10 @@ func _publish() -> void:
 	var pt := Time.get_ticks_usec() if (GSFpsMotor.profile or phase_timers) else 0
 	# Written only when the node is elsewhere: a write, even of the same place, walks the whole body subtree (hitboxes, figure)
 	# marking transforms dirty, several microseconds a player a tick, and a player standing still did that every tick.
-	if _body_node != null and _body_node.global_position != state.position:
-		_body_node.global_position = state.position
+	if _body_node != null:
+		var at := state.position
+		if _body_node.global_position != at:
+			_body_node.global_position = at
 	if pt != 0:
 		phase_us[7] += Time.get_ticks_usec() - pt
 

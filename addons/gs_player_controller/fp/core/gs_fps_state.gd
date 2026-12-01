@@ -206,7 +206,8 @@ static func mode_name(id: int, motor: RefCounted = null) -> String:  # a GSFpsMo
 
 
 func is_grounded() -> bool:
-	return mode == Mode.GROUND
+	# The columns directly, as the getters read them: these run several times a player a tick.
+	return int(_f[9]) == Mode.GROUND
 
 
 ## Seconds airborne in the current stretch, 0 on the ground. See [member airborne_time].
@@ -215,7 +216,7 @@ func airborne_seconds() -> float:
 
 
 func is_crouched() -> bool:
-	return crouch_fraction > 0.001
+	return _f[30] > 0.001
 
 
 func is_sliding() -> bool:
@@ -254,7 +255,7 @@ func speed() -> float:
 ## Horizontal speed. The number a speedometer should show in a movement game —
 ## vertical velocity is gravity, not skill.
 func horizontal_speed() -> float:
-	return Vector2(velocity.x, velocity.z).length()
+	return Vector2(_f[3], _f[5]).length()
 
 
 func copy_from(other: GSFpsState) -> void:
