@@ -100,7 +100,8 @@ func setup() -> GSResult:
 
 	_started = true
 
-	GSLog.info(
+	# Debug: every bot and player builds one, so at 64 bots INFO buried the console in these lines.
+	GSLog.debug(
 		CHANNEL,
 		"controller ready",
 		{

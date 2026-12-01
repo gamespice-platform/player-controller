@@ -4,7 +4,7 @@ extends "res://examples/fps_controller_selftest_sections.gd"
 ## [method movement_selftest] tests the simulation; this tests the wiring around it (reference resolution, collider following the crouch, fixed-step accumulator, drive modes, registry, the noclip safety gate), which a host game touches first.
 ## Scenes are built in code so a failure names a line and an editor change cannot silently pass.
 
-const CHECKS := 135
+const CHECKS := 136
 
 ## Sections entered against sections that ran to their last line, and against this: a
 ## runtime error aborts a section silently. CHECKS is the other half (docs/testing.md).
@@ -265,8 +265,17 @@ func _test_command_veto() -> void:
 func _test_zero_configuration() -> void:
 	_section("zero-configuration wiring")
 
+	# Every bot and player builds one, so an INFO line per controller buried a 64-bot console.
+	var seen: Array = []
+	var sink := func(record: Dictionary) -> void: seen.append(record)
+	GSLog.add_sink(sink)
+	GSLog.set_level(GSLog.Level.INFO)
 	var world := _make_world()
 	var controller := _make_player(world, GSFpsController.Drive.EXTERNAL)
+	GSLog.set_level(GSLog.Level.ERROR)
+	GSLog.remove_sink(sink)
+	var loud := seen.filter(func(r: Dictionary) -> bool: return r["message"] == "controller ready" and int(r["level"]) >= GSLog.Level.INFO)
+	_check(loud.is_empty(), "building a controller says nothing at INFO")
 
 	await get_tree().physics_frame
 	await get_tree().physics_frame
