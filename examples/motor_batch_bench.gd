@@ -1,6 +1,6 @@
 extends "res://examples/motor_bench.gd"
 
-## Micro-benchmark of the players' loop a dedicated server runs with [GSFpsMotorBatch] (game-fatal-contact's `_tick_players_batched`): N controllers in a collision world, their hulls in gs-sim's hull world, each tick begin_tick and add for every player, then finish and end_tick for every player. Prints microseconds per player per tick for each of the four steps, and a digest of every tick's states: one build prints one digest, and a change that keeps results identical prints the digest the tree before it printed. Also runs the one-by-one loop ([method GSFpsController.simulate_tick]) and says whether it ends in the same states. With no gs-sim library it says so and exits 0. Run: [code]godot --headless --path . res://examples/motor_batch_bench.tscn [-- --n=32 --ticks=1000 --rows][/code] (--rows: the batch over 55-value rows, not the states' columns; --phases: begin_tick and end_tick split by phase)
+## Micro-benchmark of the players' loop a dedicated server runs with [GSFpsMotorBatch] (game-fatal-contact's `_tick_players_batched`): N controllers in a collision world, their hulls in gs-sim's hull world, each tick begin_tick and add for every player, then finish and end_tick for every player. Prints microseconds per player per tick for each of the four steps, and a digest of every tick's states: one build prints one digest, and a change that keeps results identical prints the digest the tree before it printed. Also runs the one-by-one loop ([method GSFpsController.simulate_tick]) and says whether it ends in the same states. With no gs-sim library it says so and exits 0. Run: [code]godot --headless --path . res://examples/motor_batch_bench.tscn [-- --n=32 --ticks=1000 --rows][/code] (--rows: the batch over 55-value rows, not the states' columns; --phases: begin_tick and end_tick split by phase; --events: the controllers' edges go to an event table, as a server's players' do)
 
 
 ## A controller whose physics body is wrapped in a hull body, as game-fatal-contact's players are (FcSolidBody).
@@ -62,7 +62,9 @@ func _loop(batched: bool) -> Dictionary:
 	var batch := GSFpsMotorBatch.new()
 	var rows := PackedInt64Array()
 	rows.resize(_n)
-	var us := PackedInt64Array([0, 0, 0, 0, 0])
+	var us := PackedInt64Array([0, 0, 0, 0, 0, 0, 0])
+	# --events: each controller's edges go to one event table, as game-fatal-contact's players' do (event rows).
+	var events: GSFpsTickEvents = GSFpsTickEvents.new() if batched and "--events" in OS.get_cmdline_user_args() else null
 	var digest := 0
 	var tun := ctrls[0].tunables
 	for tick in range(_ticks):
@@ -75,28 +77,7 @@ func _loop(batched: bool) -> Dictionary:
 			ctrls[i].apply_command(command_for(tick, i, false))
 		var t0 := Time.get_ticks_usec()
 		if batched:
-			wired = batch.start(STEP) and wired
-			for i in range(_n):
-				var c := ctrls[i]
-				var t := Time.get_ticks_usec()
-				var began := c.begin_tick(tick, STEP)
-				var t1 := Time.get_ticks_usec()
-				us[0] += t1 - t
-				rows[i] = batch.add(c.motor, c.state, c.current_command) if began else -2
-				us[1] += Time.get_ticks_usec() - t1
-			for i in range(_n):
-				var c := ctrls[i]
-				if rows[i] < 0:
-					continue
-				var t := Time.get_ticks_usec()
-				var told := batch.finish(rows[i])
-				var t1 := Time.get_ticks_usec()
-				us[2] += t1 - t
-				c.end_tick(tick, STEP)
-				us[3] += Time.get_ticks_usec() - t1
-				if not told:
-					var f := c.state.position
-					world.moved(i, f.x, f.y, f.z)
+			wired = _batched_tick(batch, ctrls, rows, us, events, world, tick) and wired
 		else:
 			for i in range(_n):
 				var c := ctrls[i]
@@ -116,7 +97,7 @@ func _loop(batched: bool) -> Dictionary:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var per := float(_n * _ticks)
-	return {"begin": us[0] / per, "add": us[1] / per, "finish": us[2] / per, "end": us[3] / per, "total": us[4] / per,
+	return {"apply": us[5] / float(maxi(us[6], 1)), "begin": us[0] / per, "add": us[1] / per, "finish": us[2] / per, "end": us[3] / per, "total": us[4] / per,
 		"digest": digest, "counters": hash(counters), "wired": wired, "rows": batch.rows, "runs": batch.runs}
 
 
@@ -138,6 +119,48 @@ func _profiled() -> void:
 	print("  " + sites)
 
 
+## One tick of the batched loop: begin_tick and add for every player, then finish and end_tick for every player, the
+## time of each step into [param us] (5 and 6: the rows that only took their answer, the per-row apply, and how many).
+func _batched_tick(
+	batch: GSFpsMotorBatch, ctrls: Array[GSFpsController], rows: PackedInt64Array, us: PackedInt64Array,
+	events: GSFpsTickEvents, world: Object, tick: int
+) -> bool:
+	var wired := batch.start(STEP)
+	if events != null:
+		events.clear()
+	for i in range(_n):
+		var c := ctrls[i]
+		var t := Time.get_ticks_usec()
+		var began := c.begin_tick(tick, STEP)
+		var t1 := Time.get_ticks_usec()
+		us[0] += t1 - t
+		rows[i] = batch.add(c.motor, c.state, c.current_command) if began else -2
+		us[1] += Time.get_ticks_usec() - t1
+	for i in range(_n):
+		var c := ctrls[i]
+		if rows[i] < 0:
+			continue
+		var runs := batch.runs
+		var t := Time.get_ticks_usec()
+		var told := batch.finish(rows[i])
+		var t1 := Time.get_ticks_usec()
+		us[2] += t1 - t
+		if batch.runs == runs:
+			us[5] += t1 - t
+			us[6] += 1
+		if events != null:
+			c.event_rows = events
+			c.event_entity = i
+		c.end_tick(tick, STEP)
+		if events != null:
+			c.event_rows = null
+		us[3] += Time.get_ticks_usec() - t1
+		if not told:
+			var f := c.state.position
+			world.moved(i, f.x, f.y, f.z)
+	return wired
+
+
 func _run() -> void:
 	# --rows: the batch over 55-value rows (GSFpsMotorBatch.native_cols off), for a before and after in one session.
 	GSFpsMotorBatch.native_cols = not ("--rows" in OS.get_cmdline_user_args())
@@ -147,9 +170,11 @@ func _run() -> void:
 	GSFpsMotorBatch.native_crouch = not ("--no-crouch" in OS.get_cmdline_user_args())
 	# --no-fill: add fills each row's height and the apply keeps the yaw in script (GSFpsMotorBatch.native_fill off), the level-61 loop.
 	GSFpsMotorBatch.native_fill = not ("--no-fill" in OS.get_cmdline_user_args())
-	print("motor batch bench: n=%d ticks=%d columns=%s events=%s crouch=%s fill=%s" % [
+	# --no-finish: finish cuts each row's columns out of the answer (GSFpsMotorBatch.native_finish off), the level-62 loop.
+	GSFpsMotorBatch.native_finish = not ("--no-finish" in OS.get_cmdline_user_args())
+	print("motor batch bench: n=%d ticks=%d columns=%s events=%s crouch=%s fill=%s finish=%s" % [
 		_n, _ticks, GSFpsMotorBatch.native_cols, GSFpsMotorBatch.native_events, GSFpsMotorBatch.native_crouch,
-		GSFpsMotorBatch.native_fill])
+		GSFpsMotorBatch.native_fill, GSFpsMotorBatch.native_finish])
 	if not GSFpsPhysicsBody.native_available() or not GSFpsMotorBatch.available() or not ClassDB.class_exists(&"GSSimHullWorld"):
 		print("  gs-sim's motor batch is not loaded: skipped")
 		get_tree().quit(0)
@@ -174,8 +199,8 @@ func _run() -> void:
 			best = b
 		print("  rep %d: one-by-one %.1f us/player, batched %.1f (begin_tick %.1f add %.1f finish %.1f end_tick %.1f)" % [
 			rep, one["total"], b["total"], b["begin"], b["add"], b["finish"], b["end"]])
-	print("  best batched %.1f us/player/tick: begin_tick %.1f, add %.1f, finish %.1f, end_tick %.1f; rows %d in %d runs" % [
-		best["total"], best["begin"], best["add"], best["finish"], best["end"], best["rows"], best["runs"]])
+	print("  best batched %.1f us/player/tick: begin_tick %.1f, add %.1f, finish %.1f (apply-only rows %.2f), end_tick %.1f; rows %d in %d runs" % [
+		best["total"], best["begin"], best["add"], best["finish"], best["apply"], best["end"], best["rows"], best["runs"]])
 	if GSFpsController.phase_timers:
 		# --phases: begin_tick and end_tick split (GSFpsController.phase_us), us per player per tick of the best run.
 		var ph: PackedInt64Array = best["phases"]

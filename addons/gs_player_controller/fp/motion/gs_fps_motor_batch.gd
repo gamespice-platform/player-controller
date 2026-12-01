@@ -38,6 +38,10 @@ static var native_crouch: bool = true
 ## the command's yaw ([member GSFpsMotor.batch_fill], API 62), so [method add] leaves both to it. Same bits either way
 ## (examples/motor_batch_parity.gd). On by default; the operator switch for it.
 static var native_fill: bool = true
+## Whether, on [member native_state], GameSpice Sim also hands each row's new state columns as a packed array of their
+## own ([code]GSSimMotorBatch.run_slots_into[/code], API 63) that [method finish] takes as is, not cut out of the answer.
+## Same bits either way (examples/motor_batch_parity.gd). On by default; the operator switch. Read at [method start].
+static var native_finish: bool = true
 
 ## Rows ticked natively, native calls, rows taken back and rows found stale, since the game last cleared them.
 var rows: int = 0
@@ -48,6 +52,8 @@ var stale: int = 0
 var cols_runs: int = 0
 ## Of [member cols_runs], the ones GameSpice Sim kept the rest stamps and the columns in ([member native_state]).
 var state_runs: int = 0
+## Of [member state_runs], the ones GameSpice Sim answered each row's columns in a packed array of their own ([member native_finish]).
+var finish_runs: int = 0
 ## On [member native_state]: the states whose columns were sent to their resident row (made, marked dirty or moved).
 var pushes: int = 0
 ## Of [member pushes], the ones a write that did not mark [member GSFpsState.batch_dirty] made (an error is printed).
@@ -66,6 +72,9 @@ var _crouch_ok := false
 var _before_ok := false
 ## Whether the library has [code]row_fill[/code] (API 62: [member GSFpsMotor.batch_fill]).
 var _fill_ok := false
+## Whether the library has [code]run_slots_into[/code] (API 63: [member native_finish]), and whether this loop uses it.
+var _finish_ok := false
+var _use_finish := false
 ## Resident rows [method _slot_for] made.
 var _made: int = 0
 var _use_states := false
@@ -88,7 +97,7 @@ var _cols: Array = []  # perf-lint: allow untyped_array handed to GSSimMotorBatc
 var _cols_new: Array = []  # perf-lint: allow untyped_array handed to GSSimMotorBatch as is: the native run takes plain Arrays
 ## On [member _use_states]: each row's resident row in GameSpice Sim ([member GSFpsMotor.batch_slot]).
 var _slots := PackedInt64Array()
-## Values per row in [member _out]: [constant _SLOT] on [member _use_states], else [constant _OUT].
+## Values per row in [member _out]: [constant _SLOT] on [member _use_states] (but [member _use_finish]), else [constant _OUT].
 var _stride: int = _OUT
 var _row := PackedFloat64Array()
 var _sent_position := PackedVector3Array()
@@ -135,7 +144,8 @@ func start(delta: float) -> bool:
 		_take_native()
 	_use_cols = _cols_ok and native_cols
 	_use_states = _use_cols and _states_ok and native_state
-	_stride = _SLOT if _use_states else _OUT
+	_use_finish = _use_states and _finish_ok and native_finish
+	_stride = _SLOT if _use_states and not _use_finish else _OUT
 	_delta = delta
 	_count = 0
 	_out_from = 0
@@ -228,7 +238,10 @@ func finish(row: int) -> bool:
 				# The resident row holds the answered columns now; a write after this marks the state again.
 				state.batch_dirty = false
 				var at := _applied_at
-				motor.batch_apply_cols(state, _commands[row], _out.slice(at + _OUT, at + _SLOT), _out, at)
+				if _use_finish:
+					motor.batch_apply_cols(state, _commands[row], _cols_new[row], _out, at)
+				else:
+					motor.batch_apply_cols(state, _commands[row], _out.slice(at + _OUT, at + _SLOT), _out, at)
 				motor.batch_slot_position = state.position
 				motor.batch_slot_velocity = state.velocity
 			else:
@@ -307,6 +320,7 @@ func _take_native() -> void:
 	_crouch_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"crouch_rows")
 	_before_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"slot_push_before")
 	_fill_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"row_fill")
+	_finish_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"run_slots_into")
 
 
 func _take_back(row: int) -> void:
@@ -406,7 +420,11 @@ func _run(row: int) -> void:
 				_native.slot_push(_slots[r], state._f)
 				state.batch_dirty = false
 				pushes += 1
-		_out = _native.run_slots(_slots, _meta, _extra, row, to)
+		if _use_finish:
+			_out = _native.run_slots_into(_slots, _meta, _extra, _cols_new, row, to)
+			finish_runs += 1
+		else:
+			_out = _native.run_slots(_slots, _meta, _extra, row, to)
 		cols_runs += 1
 		state_runs += 1
 	elif _use_cols:
