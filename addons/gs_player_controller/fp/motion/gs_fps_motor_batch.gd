@@ -34,6 +34,10 @@ static var native_events: bool = true
 ## ([member GSFpsMotor.batch_crouch], API 48) instead of the script at [method add]. Same bits either way
 ## (examples/motor_batch_parity.gd). On by default; the operator switch for it.
 static var native_crouch: bool = true
+## Whether, on [member native_state], GameSpice Sim also fills each row's height from its resident columns and answers
+## the command's yaw ([member GSFpsMotor.batch_fill], API 62), so [method add] leaves both to it. Same bits either way
+## (examples/motor_batch_parity.gd). On by default; the operator switch for it.
+static var native_fill: bool = true
 
 ## Rows ticked natively, native calls, rows taken back and rows found stale, since the game last cleared them.
 var rows: int = 0
@@ -60,6 +64,8 @@ var _states_ok := false
 var _crouch_ok := false
 ## Whether the library has [code]slot_push_before[/code] (API 55: [member GSFpsMotor.batch_before]).
 var _before_ok := false
+## Whether the library has [code]row_fill[/code] (API 62: [member GSFpsMotor.batch_fill]).
+var _fill_ok := false
 ## Resident rows [method _slot_for] made.
 var _made: int = 0
 var _use_states := false
@@ -167,6 +173,7 @@ func add(motor: GSFpsMotor, state: GSFpsState, command: GSFpsCommand, delta: flo
 	var stage: int
 	motor.batch_states = _use_states and motor.batch_motor_state() != null
 	motor.batch_crouch = motor.batch_states and _crouch_ok and native_crouch
+	motor.batch_fill = motor.batch_states and _fill_ok and native_fill
 	var before_slot := -1
 	if motor.batch_states and _before_ok and motor.batch_events_allowed and GSFpsTickEvents.native_slots:
 		before_slot = _push_before(motor, state)
@@ -299,6 +306,7 @@ func _take_native() -> void:
 	_states_ok = _cols_ok and ClassDB.class_has_method(NATIVE_CLASS, &"run_slots")
 	_crouch_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"crouch_rows")
 	_before_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"slot_push_before")
+	_fill_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"row_fill")
 
 
 func _take_back(row: int) -> void:

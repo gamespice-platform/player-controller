@@ -25,11 +25,12 @@ func _snap(s: GSFpsState, motor: GSFpsMotor) -> PackedByteArray:
 
 func _batch_replay(
 	batched: bool, hz: int, variant: int, streams: Array, cols: bool = true, native_state: bool = true,
-	native_events: bool = true, swap_at: int = -1
+	native_events: bool = true, swap_at: int = -1, native_fill: bool = true
 ) -> Dictionary:
 	GSFpsMotorBatch.native_cols = cols
 	GSFpsMotorBatch.native_state = native_state
 	GSFpsMotorBatch.native_events = native_events
+	GSFpsMotorBatch.native_fill = native_fill
 	GSFpsPhysicsBody.native_enabled = true
 	GSFpsMotor.native_tick = true
 	GSFpsMotor.native_full = true
@@ -58,6 +59,9 @@ func _batch_replay(
 	var events := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 	var was_at := []
 	was_at.resize(PLAYERS)
+	# Every state's whole columns each tick (the yaw and crouch included, which _snap leaves out), and rows filled natively.
+	var cols_seen: Array[PackedByteArray] = []
+	var fills := [0]
 	for tick in range(BATCH_TICKS):
 		world.begin(ids, _hull_rows(tun, states, alive), Callable(), 1.0e9)
 		# A surface edited in place (same object, new values): a row's kept values (ROW_CONSTS) must follow it.
@@ -81,6 +85,7 @@ func _batch_replay(
 					motors[i].batch_events = 0
 					motors[i].batch_events_allowed = true
 					rows[i] = batch.add(motors[i], states[i], streams[i][tick], step * 2.0 if i == SKIPS else -1.0)
+					fills[0] += 1 if motors[i].batch_fill else 0
 		for i in range(PLAYERS):
 			if batched and rows[i] >= 0 and not alive[i]:
 				# The one tick the loops differ in: its start had run when the player died, and stays counted.
@@ -121,7 +126,12 @@ func _batch_replay(
 			if alive[i]:
 				all.append_array(_snap(states[i], motors[i]))
 		ticks.append(all)
-	return {"ticks": ticks, "counters": _counters(motors), "wired": wired, "script_gathers": script_gathers[0],
+		var whole := PackedByteArray()
+		for i in range(PLAYERS):
+			if alive[i]:
+				whole.append_array(states[i]._f.to_byte_array())
+		cols_seen.append(whole)
+	return {"ticks": ticks, "cols": cols_seen, "fills": fills[0], "counters": _counters(motors), "wired": wired, "script_gathers": script_gathers[0],
 		"native_ticks": GSFpsPhysicsBody.native_ticks - before, "batch": batch, "posts": posts, "events": events, "blocks": motors[0].body.hull_blocks + motors[4].body.hull_blocks}
 
 ## The hull world's per-player rows for one tick: position, radius, height and the flags.
@@ -210,6 +220,7 @@ func _batch_runs() -> void:
 			_cols_check(a, _batch_replay(true, hz, variant, streams, false), b, label)
 			_states_check(a, _batch_replay(true, hz, variant, streams, true, false), b, label)
 			_events_check(a, _batch_replay(true, hz, variant, streams, true, true, false), b, label)
+			_fill_check(a, _batch_replay(true, hz, variant, streams, true, true, true, -1, false), b, label)
 			if variant == 0:
 				_swap_check(a, _batch_replay(true, hz, variant, streams, true, true, true, int(BATCH_TICKS / 3.0)), label)
 			var first := -1
@@ -242,6 +253,26 @@ func _swap_check(a: Dictionary, swapped: Dictionary, label: String) -> void:
 			break
 	_check(swapped["wired"] and first < 0 and a["counters"] == swapped["counters"],
 		label + ": a native handed over mid-run (use_native) is identical too%s" % ["" if first < 0 else " (first differs at tick %d)" % first])
+
+
+## The rows' heights and yaws left to GameSpice Sim ([member GSFpsMotorBatch.native_fill], API 62) give the loop's
+## columns to the bit, the yaw and crouch included, every tick; off is identical too and fills none natively.
+func _fill_check(a: Dictionary, off: Dictionary, on: Dictionary, label: String) -> void:
+	for run: Array in [["native_fill off", off], ["native_fill on", on]]:
+		var b: Dictionary = run[1]
+		var first := -1
+		for i in range(BATCH_TICKS):
+			if a["ticks"][i] != b["ticks"][i] or a["cols"][i] != b["cols"][i]:
+				first = i
+				break
+		_check(first < 0 and a["counters"] == b["counters"], label + ": %s gives the loop's whole columns every tick%s" % [
+			run[0], "" if first < 0 else " (first differs at tick %d)" % first])
+	_check(off["fills"] == 0, label + ": native_fill off leaves no row's height to gs-sim")
+	if ClassDB.class_has_method(GSFpsMotorBatch.NATIVE_CLASS, &"row_fill"):
+		var on_batch: GSFpsMotorBatch = on["batch"]
+		_check(on["fills"] > 0 and on_batch.state_runs > 0, label + ": native_fill on left %d rows' heights to gs-sim" % on["fills"])
+	else:
+		print("  %s: the library has no row_fill; the native fill was not run" % label)
 
 
 ## The batch over 55-value rows ([member GSFpsMotorBatch.native_cols] off) is held to the loop as well, so both of its
@@ -325,6 +356,7 @@ func _run() -> void:
 	GSFpsMotorBatch.native_cols = true
 	GSFpsMotorBatch.native_state = true
 	GSFpsMotorBatch.native_events = true
+	GSFpsMotorBatch.native_fill = true
 	GSFpsPhysicsBody.native_enabled = true
 	GSFpsMotor.native_tick = false
 	GSFpsMotor.native_full = true

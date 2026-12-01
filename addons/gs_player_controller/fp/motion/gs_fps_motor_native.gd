@@ -204,7 +204,9 @@ func _fill_full_in(state: GSFpsState, command: GSFpsCommand, delta: float, a: Pa
 func _fill_full_extra(
 	state: GSFpsState, command: GSFpsCommand, delta: float, a: PackedFloat64Array, o: int, bits: bool = false
 ) -> void:
-	var height := _height(state)
+	# A row of run_slots may leave its height to GameSpice Sim (row bit ROW_FILL, API 62): only the script's rest check reads it.
+	var fill := bits and batch_fill
+	var height := 0.0 if fill else _height(state)
 	var push := _surface.push
 	var buttons := command.buttons if state.sprinting else command.buttons & ~GSFpsCommand.BUTTON_SPRINT
 	var t := tunables
@@ -218,7 +220,9 @@ func _fill_full_extra(
 		_fill_buttons = buttons
 		_fill_load = load_fraction
 	a[o + 12] = height
-	if bits:
+	if fill:
+		a[o + 13] = batch_rest_bits(state) | ROW_FILL
+	elif bits:
 		a[o + 13] = batch_rest_bits(state)
 	else:
 		a[o + 13] = 1.0 if _native_rest_ok(state, height) else 0.0
@@ -616,6 +620,10 @@ var batch_states := false
 ## GameSpice Sim (row bit [constant ROW_CROUCH]); the crouch is then run natively at the row's turn, or by
 ## [method batch_crouch_now] on every other end.
 var batch_crouch := false
+## Set by [GSFpsMotorBatch] before [method batch_prepare] (API 62): a [member batch_states] row leaves its height to
+## GameSpice Sim (row bit [constant ROW_FILL]), which takes it from the resident row's crouch fraction and answers the
+## command's yaw, so [method batch_apply_cols] keeps the state's columns as they come.
+var batch_fill := false
 var _crouch_pending := false
 ## Set by the controller at its tick start ([method batch_events_begin], API 47): nothing but the motor
 ## has written the state since its end-of-tick snapshot, so a [code]run_states[/code] row may ask GameSpice Sim what the
@@ -631,6 +639,7 @@ var batch_events: int = 0
 var batch_before := false
 const ROW_EVENTS := 8
 const ROW_CROUCH := 16
+const ROW_FILL := 32
 const EVENTS_KNOWN := 64
 const EVENT_MODE := 128
 const EVENT_Y := 256

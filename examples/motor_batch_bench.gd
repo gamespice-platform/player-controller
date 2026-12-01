@@ -145,8 +145,11 @@ func _run() -> void:
 	GSFpsMotorBatch.native_events = not ("--no-events" in OS.get_cmdline_user_args())
 	# --no-crouch: the batch's crouch runs in script at add (GSFpsMotorBatch.native_crouch off), the level-42 loop.
 	GSFpsMotorBatch.native_crouch = not ("--no-crouch" in OS.get_cmdline_user_args())
-	print("motor batch bench: n=%d ticks=%d columns=%s events=%s crouch=%s" % [
-		_n, _ticks, GSFpsMotorBatch.native_cols, GSFpsMotorBatch.native_events, GSFpsMotorBatch.native_crouch])
+	# --no-fill: add fills each row's height and the apply keeps the yaw in script (GSFpsMotorBatch.native_fill off), the level-61 loop.
+	GSFpsMotorBatch.native_fill = not ("--no-fill" in OS.get_cmdline_user_args())
+	print("motor batch bench: n=%d ticks=%d columns=%s events=%s crouch=%s fill=%s" % [
+		_n, _ticks, GSFpsMotorBatch.native_cols, GSFpsMotorBatch.native_events, GSFpsMotorBatch.native_crouch,
+		GSFpsMotorBatch.native_fill])
 	if not GSFpsPhysicsBody.native_available() or not GSFpsMotorBatch.available() or not ClassDB.class_exists(&"GSSimHullWorld"):
 		print("  gs-sim's motor batch is not loaded: skipped")
 		get_tree().quit(0)
