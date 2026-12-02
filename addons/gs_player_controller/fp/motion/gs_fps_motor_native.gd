@@ -23,12 +23,13 @@ func _native_tick_tun(state: GSFpsState) -> PackedFloat64Array:
 func _native_tun_now() -> PackedFloat64Array:
 	if not _Statics.native_tick or surfaces != null or (tunables.edge_friction > 1.0 and not _native_edge_friction()):
 		return PackedFloat64Array()
-	if tunables != _tun_for or tunables.revision != _tun_rev:
+	if tunables != _tun_for or tunables.revision != _tun_rev or max_speed_scale != _tun_scale:
 		_tun_cache = _build_tick_tun()
 		_tun_full_cache = PackedFloat64Array()
 		_custom_tun.clear()
 		_tun_for = tunables
 		_tun_rev = tunables.revision
+		_tun_scale = max_speed_scale
 	return _tun_cache
 
 
@@ -38,6 +39,8 @@ var _tun_cache := PackedFloat64Array()
 var _tun_full_cache := PackedFloat64Array()
 var _tun_for: GSFpsTunables = null
 var _tun_rev := -1
+## The [member max_speed_scale] the cached arrays hold (their max speed is the product).
+var _tun_scale := 1.0
 
 
 func _native_edge_friction() -> bool:
@@ -81,7 +84,7 @@ func _build_tick_tun() -> PackedFloat64Array:
 		tunables.max_slide_iterations, 1.0 if tunables.crease_slide else 0.0, tunables.skin_width,
 		tunables.max_slide_planes, tunables.step_height, tunables.radius, tunables.max_slope_radians(),
 		tunables.jump_velocity(), 1.0 if tunables.ground_snap else 0.0, tunables.ground_snap_distance,
-		tunables.crest_launch_speed_scale, tunables.max_speed, tunables.stop_speed, tunables.air_friction,
+		tunables.crest_launch_speed_scale, tunables.max_speed * max_speed_scale, tunables.stop_speed, tunables.air_friction,
 		tunables.max_velocity, tunables.backward_speed_scale, tunables.max_air_wish_speed,
 		tunables.wall_slide_speed, tunables.wall_run_vertical_damping,
 	])
@@ -216,10 +219,11 @@ func _fill_full_extra(
 		_fill_rev = t.revision
 		_fill_clean.clear()
 		_fill_buttons = -1
-	if buttons != _fill_buttons or load_fraction != _fill_load:
-		_fill_speed = t.speed_for(buttons, load_fraction)
+	if buttons != _fill_buttons or load_fraction != _fill_load or max_speed_scale != _fill_scale:
+		_fill_speed = t.speed_for(buttons, load_fraction, max_speed_scale)
 		_fill_buttons = buttons
 		_fill_load = load_fraction
+		_fill_scale = max_speed_scale
 	a[o + 12] = height
 	if fill:
 		a[o + 13] = batch_rest_bits(state) | ROW_FILL
@@ -290,6 +294,7 @@ var _fill_rev := -1
 var _fill_buttons := -1
 var _fill_load := NAN
 var _fill_speed := 0.0
+var _fill_scale := NAN
 ## Whether this motor's native state keeps a [code]run_states[/code] row's values 23..38 ([code]set_consts[/code], API 40):
 ## the row then says so with bit 4 of value 13 and the script writes them only when what decides them changed.
 var _consts_native := false
@@ -385,7 +390,7 @@ func _native_tick_post(
 	a[0] = p.x; a[1] = p.y; a[2] = p.z; a[3] = v.x; a[4] = v.y; a[5] = v.z; a[6] = n.x; a[7] = n.y; a[8] = n.z
 	a[9] = state.mode; a[10] = id & 0xFFFFFFFF; a[11] = id >> 32; a[12] = _height(state); a[13] = delta; a[14] = flags
 	a[15] = command.move.x; a[16] = command.move.y; a[17] = state.yaw
-	a[18] = tunables.speed_for(buttons, load_fraction); a[19] = _effects.max_speed; a[20] = _surface.max_speed_scale
+	a[18] = tunables.speed_for(buttons, load_fraction, max_speed_scale); a[19] = _effects.max_speed; a[20] = _surface.max_speed_scale
 	a[21] = tunables.slide_friction if sliding else tunables.friction; a[22] = _surface.friction_scale
 	a[23] = _effects.friction
 	a[24] = (tunables.slide_accelerate if sliding else tunables.accelerate) * _surface.accelerate_scale * _effects.accelerate
@@ -550,6 +555,8 @@ var batch_slot_body: Object = null
 var batch_slot_state: GSFpsState = null
 var batch_slot_tun_for: GSFpsTunables = null
 var batch_slot_tun_rev: int = -1
+## The [member max_speed_scale] the slot's tunables were last sent with.
+var batch_slot_tun_scale: float = 1.0
 ## Whether the slot's tunables were last sent with a custom mode's tail ([member batch_tun_custom]).
 var batch_slot_tun_custom := false
 var batch_slot_position := Vector3.ZERO

@@ -28,6 +28,14 @@ var body: GSFpsBody
 var load_fraction: float = 0.0
 
 
+## This player's factor over [member GSFpsTunables.max_speed] for its ticks (a game's aim pace, per player while the
+## tunables are shared): the run speed, the bunny-hop cap and the crest launch read [code]max_speed * max_speed_scale[/code],
+## the same bits as setting [member GSFpsTunables.max_speed] to that product around the tick, alone, natively and in
+## [GSFpsMotorBatch], without touching the tunables' [member GSFpsTunables.revision] (API 66). The game sets it before
+## the tick ([method GSFpsMotor.simulate] or [method GSFpsMotorBatch.add]) on every machine that runs the tick.
+var max_speed_scale: float = 1.0
+
+
 ## Surfaces this motor knows about. Null means every surface behaves the same.
 var surfaces: GSFpsSurfaceSet = null
 

@@ -10,6 +10,10 @@ const DIES := 3
 const DEATH_TICK := 900
 ## Sits out every odd tick and makes it up on the even one.
 const SKIPS := 5
+## Runs at a per-player top speed scale (a game's aim pace) on ticks [SCALE_FROM, SCALE_TO) with tunables of its own.
+const SCALED := 2
+const SCALE_FROM := 200
+const SCALE_TO := 900
 
 
 func _start(i: int) -> Vector3:
@@ -25,7 +29,8 @@ func _snap(s: GSFpsState, motor: GSFpsMotor) -> PackedByteArray:
 
 func _batch_replay(
 	batched: bool, hz: int, variant: int, streams: Array, cols: bool = true, native_state: bool = true,
-	native_events: bool = true, swap_at: int = -1, native_fill: bool = true, native_finish: bool = true
+	native_events: bool = true, swap_at: int = -1, native_fill: bool = true, native_finish: bool = true,
+	scale_mode: int = 0
 ) -> Dictionary:
 	GSFpsMotorBatch.native_cols = cols
 	GSFpsMotorBatch.native_state = native_state
@@ -43,7 +48,9 @@ func _batch_replay(
 	var alive: Array[bool] = []
 	var ids := PackedInt64Array()
 	var script_gathers: Array[int] = [0]
-	var wired := _batch_players(tun, world, motors, states, alive, script_gathers)
+	# scale_mode 1: GSFpsMotor.max_speed_scale (API 66); 2: the player's own max_speed set to the product around its tick.
+	var own: GSFpsTunables = _tick_tunables(variant) if scale_mode != 0 else null
+	var wired := _batch_players(tun, world, motors, states, alive, script_gathers, own)
 	for i in range(PLAYERS):
 		ids.append(100 + i)
 	var batch := GSFpsMotorBatch.new()
@@ -71,6 +78,9 @@ func _batch_replay(
 			surf.friction_scale = 0.5 if tick == 300 else 1.0
 			surf.push = Vector3(0.4, 0.0, -0.2) if tick == 300 else Vector3.ZERO
 			motors[4]._surface.max_speed_scale = 1.25 if tick == 300 else 1.0
+		var top := _top_scale(tick) if scale_mode != 0 else 1.0
+		if scale_mode == 1:
+			motors[SCALED].max_speed_scale = top
 		if batched:
 			# A native batch handed over between loops (a game's server tick, use_native): every resident row is made
 			# again in it, same bits.
@@ -105,6 +115,11 @@ func _batch_replay(
 					_tally_events(motors[i], s, was_at[i], events)
 					posts[0] += 1 if batch.post_row(rows[i], post, 0) else 0
 					posts[1] += 0 if _post_matches(post, s) else 1
+			elif scale_mode == 2 and i == SCALED and top < 1.0:
+				var kept := own.max_speed
+				own.max_speed = kept * top
+				motors[i].simulate(s, streams[i][tick], step)
+				own.max_speed = kept
 			else:
 				motors[i].simulate(s, streams[i][tick], step * 2.0 if i == SKIPS else step)
 			if not told:
@@ -181,7 +196,7 @@ func _post_matches(post: PackedFloat64Array, s: GSFpsState) -> bool:
 ## that sees the others (counting its gathers in [param script_gathers]). False when a hull world did not wire.
 func _batch_players(
 	tun: GSFpsTunables, world: Object, motors: Array[GSFpsMotor], states: Array[GSFpsState],
-	alive: Array[bool], script_gathers: Array[int]
+	alive: Array[bool], script_gathers: Array[int], own: GSFpsTunables = null
 ) -> bool:
 	var wired := true
 	for i in range(PLAYERS):
@@ -200,7 +215,7 @@ func _batch_players(
 				return boxes)
 			if i != SCRIPTED:
 				wired = body.set_hull_world(world, i) and wired
-		motors.append(GSFpsMotor.new(tun, body))
+		motors.append(GSFpsMotor.new(own if i == SCALED and own != null else tun, body))
 		var s := GSFpsState.new()
 		s.position = _start(i)
 		s.mode = GSFpsState.Mode.AIR
@@ -223,6 +238,8 @@ func _batch_runs() -> void:
 			_events_check(a, _batch_replay(true, hz, variant, streams, true, true, false), b, label)
 			_fill_check(a, _batch_replay(true, hz, variant, streams, true, true, true, -1, false), b, label)
 			_finish_check(a, _batch_replay(true, hz, variant, streams, true, true, true, -1, true, false), b, label)
+			if hz == 66:
+				_scale_check(hz, variant, streams, label)
 			if variant == 0:
 				_swap_check(a, _batch_replay(true, hz, variant, streams, true, true, true, int(BATCH_TICKS / 3.0)), label)
 			var first := -1
@@ -244,6 +261,32 @@ func _batch_runs() -> void:
 			var posts: Array = b["posts"]
 			_check(posts[1] == 0 and posts[0] > BATCH_TICKS, label + ": post_row is each row's state after its motor (%d from the batch's answer, %d differ)" % [posts[0], posts[1]])
 	_sections += 1
+
+
+## Aim pace stepping on and off: 0.55 for 30 of every 50 ticks, a slower 0.3 now and then.
+func _top_scale(tick: int) -> float:
+	if tick < SCALE_FROM or tick >= SCALE_TO or tick % 50 >= 30:
+		return 1.0
+	return 0.3 if tick % 150 < 50 else 0.55
+
+
+## [member GSFpsMotor.max_speed_scale] (API 66), alone and batched, against the player's own max_speed set to the
+## product around its tick (how a game paced aim before): every tick to the bit, and the scale does slow it.
+func _scale_check(hz: int, variant: int, streams: Array, label: String) -> void:
+	var mutated := _batch_replay(false, hz, variant, streams, true, true, true, -1, true, true, 2)
+	var alone := _batch_replay(false, hz, variant, streams, true, true, true, -1, true, true, 1)
+	var batched := _batch_replay(true, hz, variant, streams, true, true, true, -1, true, true, 1)
+	var plain := _batch_replay(false, hz, variant, streams)
+	var first := [-1, -1]
+	for i in range(BATCH_TICKS):
+		if first[0] < 0 and mutated["ticks"][i] != alone["ticks"][i]:
+			first[0] = i
+		if first[1] < 0 and mutated["ticks"][i] != batched["ticks"][i]:
+			first[1] = i
+	_check(first[0] < 0, label + ": max_speed_scale alone is max_speed set to the product, every tick (first differs %d)" % first[0])
+	_check(first[1] < 0, label + ": max_speed_scale batched is max_speed set to the product, every tick (first differs %d)" % first[1])
+	_check(mutated["counters"] == batched["counters"], label + ": the same counters under the scale" + _counter_diff(mutated["counters"], batched["counters"]))
+	_check(mutated["ticks"][SCALE_TO - 1] != plain["ticks"][SCALE_TO - 1], label + ": the scale changes the run")
 
 
 ## A batch handed a new native mid-run ([method GSFpsMotorBatch.use_native], API 51) is held to the loop too.

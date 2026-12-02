@@ -248,7 +248,9 @@ func height_at(crouch_fraction: float) -> float:
 
 
 ## Ground speed for the modifiers held in [param buttons]. Most restrictive wins; see [member crouch_speed_scale].
-func speed_for(buttons: int, load_fraction: float = 0.0) -> float:
+## [param top_scale] multiplies [member max_speed] first, the same bits as a [member max_speed] that was set to the
+## product ([member GSFpsMotor.max_speed_scale], API 66).
+func speed_for(buttons: int, load_fraction: float = 0.0, top_scale: float = 1.0) -> float:
 	var scale := 1.0
 	var sprinting := false
 
@@ -264,7 +266,7 @@ func speed_for(buttons: int, load_fraction: float = 0.0) -> float:
 	if aim_button > 0 and (buttons & aim_button) and not (sprinting and sprint_blocks_aim):
 		scale *= aim_speed_scale
 
-	var wish := max_speed * scale
+	var wish := max_speed * top_scale * scale
 	wish = minf(wish, max_wish_speed) if max_wish_speed > 0.0 else wish
 	return wish * speed_scale
 

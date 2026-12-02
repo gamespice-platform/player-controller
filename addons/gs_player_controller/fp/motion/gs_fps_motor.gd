@@ -781,7 +781,7 @@ func _try_jump(
 	# The landing cap runs BEFORE the launch, so it measures the speed the player arrived with.
 	# Off by default: with it on there is no bunny-hopping, which is the point of the cvar.
 	if tunables.bhop_speed_cap_scale > 0.0:
-		var cap := tunables.max_speed * tunables.bhop_speed_cap_scale
+		var cap := tunables.max_speed * max_speed_scale * tunables.bhop_speed_cap_scale
 		var horizontal := Vector2(state.velocity.x, state.velocity.z)
 		var horizontal_speed := horizontal.length()
 
@@ -1042,7 +1042,7 @@ func _apply_wish_move(
 		return
 
 	var buttons := command.buttons if state.sprinting else command.buttons & ~GSFpsCommand.BUTTON_SPRINT
-	var target := tunables.speed_for(buttons, load_fraction) * magnitude * _effects.max_speed
+	var target := tunables.speed_for(buttons, load_fraction, max_speed_scale) * magnitude * _effects.max_speed
 
 	if command.move.y < 0.0:
 		target *= tunables.backward_speed_scale

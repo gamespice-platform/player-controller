@@ -706,7 +706,7 @@ func _snap_to_ground(
 	if (
 		tunables.crest_launch_speed_scale > 0.0
 		and state.velocity.dot(hit.normal) > LEAVING_SPEED
-		and state.velocity.length() >= tunables.max_speed * tunables.crest_launch_speed_scale
+		and state.velocity.length() >= tunables.max_speed * max_speed_scale * tunables.crest_launch_speed_scale
 	):
 		return
 
