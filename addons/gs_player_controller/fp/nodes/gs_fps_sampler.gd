@@ -6,6 +6,7 @@ extends RefCounted
 ## Action names are configurable because input action names are global; [method register_default_actions] adds this addon's set for a project that has none.
 
 ## Action names, keyed by role. Assign to remap without subclassing.
+## Changing a role in place ([code]actions["jump"] = &"x"[/code]) reaches [method sample] within [constant ACTION_RECHECK] samples, or at once after [method refresh_actions].
 var actions: Dictionary = {
 	"left": &"gs_fps_left",
 	"right": &"gs_fps_right",
@@ -22,7 +23,17 @@ var actions: Dictionary = {
 	"look_right": &"gs_fps_look_right",
 	"look_up": &"gs_fps_look_up",
 	"look_down": &"gs_fps_look_down",
-}
+}:
+	set(value):
+		actions = value
+		_resolved_age = -1
+
+## Off: [method sample] looks every role up in [member actions] and asks [code]InputMap.has_action[/code] each time (the old path).
+## On: the roles resolve to action names once and are checked again every [constant ACTION_RECHECK] samples; the same answers, without ~20 dictionary lookups and existence checks a tick.
+static var cache_actions: bool = true
+
+## Samples between re-resolving [member actions] against the input map, so an action added or a role renamed in place is picked up.
+const ACTION_RECHECK := 30
 
 ## Degrees per second at full deflection for the analogue look actions.
 ## A rate, not a delta: treating a held stick like mouse motion would make the turn rate depend on frame rate.
@@ -68,6 +79,23 @@ const _BUTTON_ROLES := {
 	"noclip": GSFpsCommand.BUTTON_NOCLIP,
 }
 
+## [constant _BUTTON_ROLES]'s roles and bits in its order, for the cached path.
+const _BUTTON_ROLE_NAMES: Array[String] = ["jump", "crouch", "sprint", "walk", "noclip"]
+const _BUTTON_BITS: Array[int] = [
+	GSFpsCommand.BUTTON_JUMP, GSFpsCommand.BUTTON_CROUCH, GSFpsCommand.BUTTON_SPRINT,
+	GSFpsCommand.BUTTON_WALK, GSFpsCommand.BUTTON_NOCLIP,
+]
+## Axis roles in [member _axis_actions] order: move right, left, forward, back, then look right, left, down, up.
+const _AXIS_ROLE_NAMES: Array[String] = [
+	"right", "left", "forward", "back", "look_right", "look_left", "look_down", "look_up",
+]
+
+## The cached path's action names, empty where the role is unbound or the action missing. Filled by [method _resolve_actions].
+var _axis_actions: Array[StringName] = []
+var _button_actions: Array[StringName] = []
+## Samples since [method _resolve_actions]; -1 resolves on the next sample.
+var _resolved_age: int = -1
+
 
 func _init(p_tunables: GSFpsTunables) -> void:
 	tunables = p_tunables
@@ -102,6 +130,9 @@ func sample(delta: float = 0.0) -> GSFpsCommand:
 		_latched = 0
 		return command
 
+	if cache_actions:
+		return _sample_cached(command, delta)
+
 	_apply_mouse()
 	_apply_analogue_look(delta)
 
@@ -132,6 +163,64 @@ func sample(delta: float = 0.0) -> GSFpsCommand:
 	return command
 
 
+## [method sample] with the action names resolved: the same command, read from [member _axis_actions] and [member _button_actions].
+func _sample_cached(command: GSFpsCommand, delta: float) -> GSFpsCommand:
+	if _resolved_age < 0 or _resolved_age >= ACTION_RECHECK:
+		_resolve_actions()
+	_resolved_age += 1
+
+	_apply_mouse()
+	if delta > 0.0:
+		_turn_analogue(_axis_strength(4) - _axis_strength(5), _axis_strength(6) - _axis_strength(7), delta)
+
+	command.yaw = yaw
+	command.pitch = pitch
+
+	var move := Vector2(_axis_strength(0) - _axis_strength(1), _axis_strength(2) - _axis_strength(3))
+	command.move = move.limit_length(1.0)
+
+	var frame := Engine.get_physics_frames() if Engine.is_in_physics_frame() else -1 - Engine.get_process_frames()
+	var poll := frame != _polled_frame
+	_polled_frame = frame
+	for i in _BUTTON_BITS.size():
+		var bit := _BUTTON_BITS[i]
+		var action := _button_actions[i]
+		var down := (_latched & bit) != 0
+		if not down and action != &"":
+			down = Input.is_action_pressed(action) or (poll and Input.is_action_just_pressed(action))
+		command.set_button(bit, down)
+	_latched = 0
+	_apply_sprint_toggle(command, move)
+
+	_previous_buttons = command.buttons
+	return command
+
+
+func _axis_strength(i: int) -> float:
+	var action := _axis_actions[i]
+	return 0.0 if action == &"" else Input.get_action_strength(action)
+
+
+## Resolves every role in [member actions] to an action name that exists, or empty. Call after changing [member actions] in place for the change to apply on the next [method sample].
+func refresh_actions() -> void:
+	_resolved_age = -1
+
+
+func _resolve_actions() -> void:
+	_resolved_age = 0
+	_axis_actions.resize(_AXIS_ROLE_NAMES.size())
+	for i in _AXIS_ROLE_NAMES.size():
+		_axis_actions[i] = _resolved(_AXIS_ROLE_NAMES[i])
+	_button_actions.resize(_BUTTON_ROLE_NAMES.size())
+	for i in _BUTTON_ROLE_NAMES.size():
+		_button_actions[i] = _resolved(_BUTTON_ROLE_NAMES[i])
+
+
+func _resolved(role: String) -> StringName:
+	var action: StringName = actions.get(role, &"")
+	return action if action != &"" and InputMap.has_action(action) else &""
+
+
 ## With [member GSFpsTunables.sprint_toggle], turns the sprint key's presses into a latch that standing still clears.
 func _apply_sprint_toggle(command: GSFpsCommand, move: Vector2) -> void:
 	if not tunables.sprint_toggle:
@@ -152,9 +241,10 @@ func _apply_analogue_look(delta: float) -> void:
 	if delta <= 0.0:
 		return
 
-	var horizontal := _strength("look_right") - _strength("look_left")
-	var vertical := _strength("look_down") - _strength("look_up")
+	_turn_analogue(_strength("look_right") - _strength("look_left"), _strength("look_down") - _strength("look_up"), delta)
 
+
+func _turn_analogue(horizontal: float, vertical: float, delta: float) -> void:
 	if horizontal == 0.0 and vertical == 0.0:
 		return
 
