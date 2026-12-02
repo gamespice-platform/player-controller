@@ -13,7 +13,8 @@ const _Cols := preload("../core/gs_fps_state_columns.gd")
 ## halves, whose end reads it from the full array's tail ([method _native_tick_post]); without it such a motor ticks in
 ## script.
 func _native_tick_tun(state: GSFpsState) -> PackedFloat64Array:
-	if state.mode != GSFpsState.Mode.GROUND and state.mode != GSFpsState.Mode.AIR:
+	var mode := int(state._f[_Cols.MODE])
+	if mode != GSFpsState.Mode.GROUND and mode != GSFpsState.Mode.AIR:
 		return PackedFloat64Array()
 	return _native_tun_now()
 
@@ -601,7 +602,11 @@ func batch_apply_cols(
 		var flags := int(out[at + 12])
 		if flags & EVENTS_KNOWN != 0:
 			batch_events = flags
-		_states_settle(state, cols, out, at)
+		# A row with none of the settle bits (4, 32, 2, 16, 8: the common one) only takes its view turn.
+		if flags & 62 == 0:
+			view_turn = out[at + 39]
+		else:
+			_states_settle(state, cols, out, at)
 	else:
 		_native_full_settle(state, _native_tick_flags(state, out, at))
 		_native_full_counters(out, at)

@@ -199,12 +199,16 @@ const _CLOCK_FIELDS := [
 
 ## Whether this tick's start is [method _batch_head]'s: a plain walker whose effects, noclip and stamina are all no-ops.
 func _clocks_may_wait(state: GSFpsState, command: GSFpsCommand) -> bool:
+	if not perf_caches or profile or not _effects_clean or tunables.stamina_enabled or not state.modifiers.is_empty():
+		return false
+	# The state's getters inlined (mode, previous buttons): a batch row asks this every tick.
+	var f := state._f
+	var mode := int(f[_Cols.MODE])
 	return (
-		perf_caches and not profile and _effects_clean and not tunables.stamina_enabled and state.modifiers.is_empty()
-		and (state.mode == GSFpsState.Mode.GROUND or state.mode == GSFpsState.Mode.AIR)
-		and not _modes.has(state.mode)
+		(mode == GSFpsState.Mode.GROUND or mode == GSFpsState.Mode.AIR)
+		and not _modes.has(mode)
 		and not (
-			tunables.can_noclip and ((command.buttons & ~state.previous_buttons) & GSFpsCommand.BUTTON_NOCLIP) != 0
+			tunables.can_noclip and ((command.buttons & ~int(f[_Cols.PREVIOUS_BUTTONS])) & GSFpsCommand.BUTTON_NOCLIP) != 0
 		)
 	)
 
@@ -217,7 +221,7 @@ func _batch_head(state: GSFpsState, command: GSFpsCommand) -> void:
 	state.tick += 1
 	state.yaw = command.yaw
 	state.pitch = clampf(command.pitch, tunables.pitch_min, tunables.pitch_max)
-	var grounded := state.mode == GSFpsState.Mode.GROUND
+	var grounded := int(state._f[_Cols.MODE]) == GSFpsState.Mode.GROUND
 	state.ground_ticks = state.ground_ticks + 1 if grounded else 0
 	state.sprinting = _wants_sprint(command)
 	state.stamina = 1.0

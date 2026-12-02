@@ -722,7 +722,8 @@ func _publish() -> void:
 	# Written only when the node is elsewhere: a write, even of the same place, walks the whole body subtree (hitboxes, figure)
 	# marking transforms dirty, several microseconds a player a tick, and a player standing still did that every tick.
 	if _body_node != null:
-		var at := state.position
+		var f := state._f
+		var at := Vector3(f[0], f[1], f[2])
 		if _body_node.global_position != at:
 			_body_node.global_position = at
 	if pt != 0:

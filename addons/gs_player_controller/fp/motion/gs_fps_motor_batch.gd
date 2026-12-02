@@ -204,8 +204,9 @@ func add(motor: GSFpsMotor, state: GSFpsState, command: GSFpsCommand, delta: flo
 			_cols[row] = state._f
 		_bodies[row] = motor.batch_body
 		_tuns[row] = motor.batch_tun
-		_sent_position[row] = state.position
-		_sent_velocity[row] = state.velocity
+		var f := state._f
+		_sent_position[row] = Vector3(f[0], f[1], f[2])
+		_sent_velocity[row] = Vector3(f[3], f[4], f[5])
 	return row
 
 
@@ -219,7 +220,9 @@ func finish(row: int) -> bool:
 	var motor := _motors[row]
 	var state := _states[row]
 	if stage == GSFpsMotor.BATCH_READY:
-		if state.position != _sent_position[row] or state.velocity != _sent_velocity[row]:
+		# The state's getters inlined: two script calls fewer a row ([member GSFpsState.position] reads the same columns).
+		var f := state._f
+		if Vector3(f[0], f[1], f[2]) != _sent_position[row] or Vector3(f[3], f[4], f[5]) != _sent_velocity[row]:
 			# Something moved the player between add and its turn: the row and the ones after it are redone from here.
 			stale += 1
 			_take_back(row)
@@ -242,8 +245,9 @@ func finish(row: int) -> bool:
 					motor.batch_apply_cols(state, _commands[row], _cols_new[row], _out, at)
 				else:
 					motor.batch_apply_cols(state, _commands[row], _out.slice(at + _OUT, at + _SLOT), _out, at)
-				motor.batch_slot_position = state.position
-				motor.batch_slot_velocity = state.velocity
+				var g := state._f
+				motor.batch_slot_position = Vector3(g[0], g[1], g[2])
+				motor.batch_slot_velocity = Vector3(g[3], g[4], g[5])
 			else:
 				if _use_cols:
 					motor.batch_apply_cols(state, _commands[row], _cols_new[row], _out, _applied_at)
@@ -395,7 +399,8 @@ func _slot_for(motor: GSFpsMotor, state: GSFpsState) -> int:
 	):
 		_native.slot_tun(motor.batch_slot, motor.batch_tun)
 	elif not state.batch_dirty and (
-		state.position != motor.batch_slot_position or state.velocity != motor.batch_slot_velocity
+		Vector3(state._f[0], state._f[1], state._f[2]) != motor.batch_slot_position
+		or Vector3(state._f[3], state._f[4], state._f[5]) != motor.batch_slot_velocity
 	):
 		unmarked += 1
 		push_error("GSFpsMotorBatch: a state's columns changed without GSFpsState.batch_dirty; sent again")
