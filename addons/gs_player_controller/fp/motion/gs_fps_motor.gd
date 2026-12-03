@@ -467,29 +467,34 @@ func _advance_timers(
 ## The clocks, cooldowns, landing crouch press and wall reset of [method _advance_timers]; GameSpice Sim's
 ## [code]full::advance_timers[/code] is the same for a batch row. [param grounded]: the tick began on the ground.
 func _advance_clocks(state: GSFpsState, command: GSFpsCommand, delta: float, grounded: bool) -> void:
-	state.time_since_jump = minf(state.time_since_jump + delta, TIMER_CAP)
+	# The state's accessors inlined over its columns (the same float64 values, read and written in the same order): this
+	# runs once a player a tick, and the two dozen getter and setter calls were most of its cost.
+	if grounded and tunables.slide_enabled:
+		_landing_counts_as_crouch_press(state, command)
+	var f := state._f
+	f[_Cols.TIME_SINCE_JUMP] = minf(f[_Cols.TIME_SINCE_JUMP] + delta, TIMER_CAP)
 
 	if grounded:
-		_landing_counts_as_crouch_press(state, command)
-		state.time_since_grounded = 0.0
+		f[_Cols.TIME_SINCE_GROUNDED] = 0.0
 		if tunables.wall_run_enabled or tunables.wall_jump_enabled:
-			_reset_walls(state)
+			# [method _reset_walls], inlined.
+			f[_Cols.WALL_RUN_TIME] = -1.0
+			f[_Cols.WALL_RUN_SPENT] = 0.0
+			f[_Cols.WALL_JUMP_COUNT] = 0.0
+			f[_Cols.WALL_JUMPS_IN_AIR] = 0.0
 	else:
-		state.time_since_grounded = minf(state.time_since_grounded + delta, TIMER_CAP)
+		f[_Cols.TIME_SINCE_GROUNDED] = minf(f[_Cols.TIME_SINCE_GROUNDED] + delta, TIMER_CAP)
 
-	var jump_pressed := (
-		(command.buttons & ~state.previous_buttons) & GSFpsCommand.BUTTON_JUMP
-	) != 0
-
-	if jump_pressed:
-		state.time_since_jump_pressed = 0.0
+	if ((command.buttons & ~int(f[_Cols.PREVIOUS_BUTTONS])) & GSFpsCommand.BUTTON_JUMP) != 0:
+		f[_Cols.TIME_SINCE_JUMP_PRESSED] = 0.0
 	else:
-		state.time_since_jump_pressed = minf(state.time_since_jump_pressed + delta, TIMER_CAP)
+		f[_Cols.TIME_SINCE_JUMP_PRESSED] = minf(f[_Cols.TIME_SINCE_JUMP_PRESSED] + delta, TIMER_CAP)
 
-	state.slide_cooldown_left = maxf(state.slide_cooldown_left - delta, 0.0)
-	state.launch_cooldown_left = maxf(state.launch_cooldown_left - delta, 0.0)
-	state.dash_cooldown_left = maxf(state.dash_cooldown_left - delta, 0.0)
-	state.wall_run_cooldown_left = maxf(state.wall_run_cooldown_left - delta, 0.0)
+	f[_Cols.SLIDE_COOLDOWN_LEFT] = maxf(f[_Cols.SLIDE_COOLDOWN_LEFT] - delta, 0.0)
+	f[_Cols.LAUNCH_COOLDOWN_LEFT] = maxf(f[_Cols.LAUNCH_COOLDOWN_LEFT] - delta, 0.0)
+	f[_Cols.DASH_COOLDOWN_LEFT] = maxf(f[_Cols.DASH_COOLDOWN_LEFT] - delta, 0.0)
+	f[_Cols.WALL_RUN_COOLDOWN_LEFT] = maxf(f[_Cols.WALL_RUN_COOLDOWN_LEFT] - delta, 0.0)
+	state.batch_dirty = true
 
 
 func _wants_sprint(command: GSFpsCommand) -> bool:

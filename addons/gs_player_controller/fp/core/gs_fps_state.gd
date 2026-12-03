@@ -220,11 +220,11 @@ func is_crouched() -> bool:
 
 
 func is_sliding() -> bool:
-	return slide_time >= 0.0
+	return _f[17] >= 0.0
 
 
 func is_wall_running() -> bool:
-	return wall_run_time >= 0.0
+	return _f[22] >= 0.0
 
 
 ## True while on, or just landed from, a wall run or wall jump: crouch held then slides on landing without a fresh press or sprint.
