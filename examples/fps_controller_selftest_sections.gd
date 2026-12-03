@@ -120,19 +120,21 @@ func _render_blend_checks(controller: GSFpsController) -> void:
 	var clock := FakeClock.new()
 	controller._position_two_back = Vector3(0.0, 0.0, -10.0)
 	controller.render_clock = clock
+	# Positions, not the states: render_state refills one state per controller (API 67).
 	clock.alpha = 0.25
-	var on_clock := controller.render_state()
+	var on_clock := controller.render_state().position
 	clock.alpha = 1.5
-	var past := controller.render_state()
+	var past := controller.render_state().position
 	clock.alpha = -0.5
-	var before := controller.render_state()
+	var before := controller.render_state().position
 	_check(
-		on_clock.position.is_equal_approx(Vector3(0.0, 0.0, 2.5))
-		and past.position.is_equal_approx(Vector3(0.0, 0.0, 15.0))
-		and before.position.is_equal_approx(Vector3(0.0, 0.0, -5.0)),
+		on_clock.is_equal_approx(Vector3(0.0, 0.0, 2.5))
+		and past.is_equal_approx(Vector3(0.0, 0.0, 15.0))
+		and before.is_equal_approx(Vector3(0.0, 0.0, -5.0)),
 		"a render_clock's alpha draws the eye, extrapolated past 1 and two ticks back below 0",
-		"%s %s %s" % [on_clock.position, past.position, before.position]
+		"%s %s %s" % [on_clock, past, before]
 	)
+	_render_reuse_checks(controller, clock)
 	# render_position is render_state's position to the bit, without the copy, at every alpha the clock can give.
 	var same := true
 	for a: float in [-1.0, -0.5, 0.0, 0.25, 1.0, 1.5, 2.0, 3.0]:
@@ -735,3 +737,26 @@ func _test_touch_sampler_pick() -> void:
 	GSPlatform.touch_override = -1
 	await get_tree().physics_frame
 	_done()
+
+
+## API 67: render_state refills one state per controller; the clock draws at 0.25 between 0 and 10 m.
+func _render_reuse_checks(controller: GSFpsController, clock: FakeClock) -> void:
+	# API 67: one state per controller, refilled each call; writing to it never reaches the tick state, and off
+	# (GSFpsController.render_reuse) every call is a fresh copy with the same answer.
+	clock.alpha = 0.25
+	var first := controller.render_state()
+	first.yaw = 123.0
+	first.position = Vector3(9.0, 9.0, 9.0)
+	var second := controller.render_state()
+	var tick_untouched := controller.state.position == Vector3(0.0, 0.0, 10.0) and controller.state.yaw != 123.0
+	GSFpsController.render_reuse = false
+	var fresh := controller.render_state()
+	var fresh2 := controller.render_state()
+	GSFpsController.render_reuse = true
+	_check(
+		first == second and tick_untouched
+		and second.position.is_equal_approx(Vector3(0.0, 0.0, 2.5)) and second.yaw == controller.state.yaw
+		and fresh != fresh2 and fresh != second and fresh.position == second.position,
+		"render_state refills one state per controller, never writing the tick state; render_reuse off copies",
+		"%s %s %s" % [second.position, fresh.position, tick_untouched]
+	)

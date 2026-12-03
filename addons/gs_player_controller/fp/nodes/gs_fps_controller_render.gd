@@ -3,6 +3,13 @@ extends "gs_fps_controller_signals.gd"
 
 ## How [GSFpsController] is drawn between ticks, kept apart so the controller file stays small.
 
+## Whether [method render_state] refills one state per controller instead of building a new one per call (API 67; static,
+## on by default; operator switch). Off, every call returns a fresh copy, as through level 66.
+static var render_reuse := true
+
+# The state [method render_state] fills and returns while [member render_reuse] is on.
+var _render_buf: GSFpsState = null
+
 
 ## The position of the tick before this one: [code]render_state(0.0).position[/code] without the copied state, for a
 ## server that keeps a trail of positions every tick (API 25). [constant Drive.REMOTE], or no [member tick_rate], is [member state]'s.
@@ -14,6 +21,9 @@ func previous_position() -> Vector3:
 
 ## The state to render this frame, interpolated between the last two ticks. Rendering the tick state directly quantises motion to the tick rate. Purely cosmetic: the returned state is a copy and nothing writes it back. [param alpha] is how far this frame sits between the last two ticks; left at -1 it is derived from who drives:
 ## - [constant Drive.LOCAL] ticks from its own accumulator, so that is the fraction. - [constant Drive.EXTERNAL] is stepped once per physics frame by its host, so the engine's interpolation fraction is it, but only while the physics rate equals the tick rate: at 60 against a 128-tick server the drawn position moved 74 mm on six frames in seven and 112 mm on the seventh. Put the engine on the server's rate ([method AirdriftNetBridge._adopt_tick_rate]). With a [member render_clock] set, its [code]render_alpha()[/code] replaces the fraction and runs from -1 to 2 after a frame with no tick or two. - [constant Drive.REMOTE] is not simulated here; its position arrives already interpolated by [GSNetInterpolator], and blending toward a [member _previous_state] nothing updates would drag it backwards.
+## The returned state is cosmetic and owned by this controller: with [member render_reuse] on (the default) the next call
+## refills the same object, so a caller that keeps one across calls takes [code]duplicate_state()[/code] of it. Writing to it
+## (a renderer setting the view angles) never reaches [member state].
 func render_state(alpha: float = -1.0) -> GSFpsState:
 	if drive == Drive.REMOTE or tick_rate <= 0:
 		return state
@@ -33,16 +43,30 @@ func render_state(alpha: float = -1.0) -> GSFpsState:
 
 	alpha = clampf(alpha, 0.0, 1.0)
 
-	var blended := state.duplicate_state()
-	blended.position = _previous_state.position.lerp(state.position, alpha)
-	if beyond > 0.0:
-		# Later than the newest tick (a slip that ran a physics frame with no tick): on
-		# along the last tick's step, as the drawing would have been had the tick run.
-		blended.position += (state.position - _previous_state.position) * beyond
-	elif beyond < 0.0 and _position_two_back.is_finite():
+	var blended: GSFpsState
+	if render_reuse:
+		# One state per controller, refilled: a new one per call per player per frame was the top
+		# script cost of the small games' frames (19 a frame in deathrun, 4.9 us each with its copy).
+		if _render_buf == null:
+			_render_buf = GSFpsState.new()
+		blended = _render_buf
+		blended.copy_from(state)
+	else:
+		blended = state.duplicate_state()
+	var prev := _previous_state.position
+	var now := state.position
+	var at: Vector3
+	if beyond < 0.0 and _position_two_back.is_finite():
 		# Earlier than the previous tick (a physics frame that ran two): between the two
 		# before. Clamped to the previous tick when there is no third, as before.
-		blended.position = _position_two_back.lerp(_previous_state.position, 1.0 + beyond)
+		at = _position_two_back.lerp(prev, 1.0 + beyond)
+	else:
+		at = prev.lerp(now, alpha)
+		if beyond > 0.0:
+			# Later than the newest tick (a slip that ran a physics frame with no tick): on
+			# along the last tick's step, as the drawing would have been had the tick run.
+			at += (now - prev) * beyond
+	blended.position = at
 	blended.crouch_fraction = lerpf(
 		_previous_state.crouch_fraction, state.crouch_fraction, alpha
 	)
