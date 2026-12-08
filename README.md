@@ -155,17 +155,11 @@ The whole collection is at [zeesgames.com](https://zeesgames.com).
 
 ## Status
 
-GameSpice is large and still a big work in progress, in active development. A lot of it works, but it is not ready for general use yet. APIs, addon versions and layouts can change, so expect rough edges and breaking changes. No dates are promised.
+GameSpice is still a big work in progress and in active development. A lot of it works, but it is not ready yet.
 
-It is also a very large codebase: 94 public repositories in this organisation, many addons and many games built on them, and about 31,000 lines of code in this repo. That size is a big part of why things take time to finish and polish.
+GameSpice and the games built on it are now over 1.5 million lines of code as a whole. There is a lot to it, and that is a big part of why things take time. It is developed by one person right now, [gamemann](https://github.com/gamemann).
 
-- Works today: Everything that drives a player: a shared base, a first-person movement model built for prediction and reconciliation, and a third-person model with a camera rig.
-- Tested: headless suites `movement_selftest.tscn`, `surf_selftest.tscn`.
-- In use: games in Zee's Games run it on live servers.
-- Not ready: the API is still moving; the latest tag is `v0.4.32` and any tag can still bring breaking changes.
-- Problems and plans: [issue tracker](https://github.com/gamespice-platform/player-controller/issues).
-
-Part of the [**GameSpice**](https://gamespice.net) platform: a family of Godot addons, MIT licensed and built with Claude Code. About twenty headless scenes in `examples/` cover it (`movement_selftest`, `surf_selftest`, `tps_selftest` and the parity checks). Movement is the part players feel first, and the games in [Zee's Games](https://zeesgames.com) run on it on live servers. Bugs go in the [issue tracker](https://github.com/gamespice-platform/player-controller/issues).
+Expect rough edges and breaking changes. No dates are promised. Report problems on the [issue tracker](https://github.com/gamespice-platform/player-controller/issues).
 
 ## Licence
 
