@@ -153,13 +153,7 @@ The whole collection is at [zeesgames.com](https://zeesgames.com).
 | Maintainer | [Christian Deacon](https://github.com/gamemann) | MIT |
 | Prototype textures | [Kenney](https://www.kenney.nl/assets/prototype-textures) | CC0 |
 
-## Status and licence
-
-Part of the [**GameSpice**](https://gamespice.net) platform: a family of Godot addons, MIT licensed and built with Claude Code. About twenty headless scenes in `examples/` cover it (`movement_selftest`, `surf_selftest`, `tps_selftest` and the parity checks). Movement is the part players feel first, and the games in [Zee's Games](https://zeesgames.com) run on it on live servers. Bugs go in the [issue tracker](https://github.com/gamespice-platform/player-controller/issues).
-
-MIT licence, see [LICENSE](LICENSE). The only closed part of the [**GameSpice**](https://gamespice.net) platform is the web back end; you can use your own instead of GameSpice's.
-
-## Status: work in progress
+## Status
 
 GameSpice is large and still a big work in progress, in active development. A lot of it works, but it is not ready for general use yet. APIs, addon versions and layouts can change, so expect rough edges and breaking changes. No dates are promised.
 
@@ -170,3 +164,9 @@ It is also a very large codebase: 94 public repositories in this organisation, m
 - In use: games in Zee's Games run it on live servers.
 - Not ready: the API is still moving; the latest tag is `v0.4.32` and any tag can still bring breaking changes.
 - Problems and plans: [issue tracker](https://github.com/gamespice-platform/player-controller/issues).
+
+Part of the [**GameSpice**](https://gamespice.net) platform: a family of Godot addons, MIT licensed and built with Claude Code. About twenty headless scenes in `examples/` cover it (`movement_selftest`, `surf_selftest`, `tps_selftest` and the parity checks). Movement is the part players feel first, and the games in [Zee's Games](https://zeesgames.com) run on it on live servers. Bugs go in the [issue tracker](https://github.com/gamespice-platform/player-controller/issues).
+
+## Licence
+
+MIT licence, see [LICENSE](LICENSE). The only closed part of the [**GameSpice**](https://gamespice.net) platform is the web back end; you can use your own instead of GameSpice's.
