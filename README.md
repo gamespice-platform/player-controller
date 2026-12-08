@@ -11,14 +11,32 @@ addons/gs_player_controller/
 
 You can delete `fp/` or `tp/` if you only need one. A vehicle, ladder or spectator camera can be written as another controller.
 
-## Install
+## Install / Getting started
 
 1. Copy `addons/gs_player_controller/`, `addons/gs_player/` and `addons/gs_core/` into your project.
 2. Enable all three in *Project > Project Settings > Plugins*.
 
+```bash
+git clone https://github.com/gamespice-platform/player-controller
+cp -r player-controller/addons/gs_player_controller your-project/addons/   # then enable the plugin (copy gs_player and gs_core too)
+```
+
 `addons/gs_net/` is optional and only used by `GSFpsNetSync`.
 
 Needs Godot 4.7 or newer.
+
+## What it does
+
+| Feature | State |
+| --- | --- |
+| Deterministic first-person motor: `GSFpsCommand`, `GSFpsState`, `GSFpsMotor` | Works |
+| Controller node, collision queries and camera (`GSFpsController`, `GSFpsBody`, `GSFpsView`) | Works |
+| Keyboard, mouse, gamepad and touch samplers | Works |
+| Layered movement tunables (defaults, JSON, `GS_FPS_*`, `--fps-*`) | Works |
+| Surfaces, modifiers and custom movement modes | Works |
+| Wall running, wall jump and wall slide | Works, see `docs/wall-movement.md` |
+| Network sync without importing GameSpice Net (`GSFpsNetSync`) | Works, optional |
+| Third-person movement (`GSTpsMotor`) | Partial: repeatable on one machine, not bit-exact against a server |
 
 ## The shared base
 
@@ -152,6 +170,16 @@ The whole collection is at [zeesgames.com](https://zeesgames.com).
 | Original first-person controller this one started from | [BleyChimera](https://github.com/BleyChimera) | Code basis, now under the repo MIT licence |
 | Maintainer | [Christian Deacon](https://github.com/gamemann) | MIT |
 | Prototype textures | [Kenney](https://www.kenney.nl/assets/prototype-textures) | CC0 |
+
+## Documentation
+
+- [`docs/README.md`](docs/README.md): index of the docs.
+- [`docs/design.md`](docs/design.md): the contract, the switch and the third-person half.
+- [`docs/motor.md`](docs/motor.md): the first-person simulation.
+- [`docs/collision.md`](docs/collision.md): `GSFpsBody` and the swept query.
+- [`docs/networking.md`](docs/networking.md): wiring a controller to GameSpice Net.
+- [`docs/extending.md`](docs/extending.md): extending the controller.
+- [`docs/testing.md`](docs/testing.md): testing.
 
 ## Status
 
