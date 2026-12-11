@@ -18,6 +18,11 @@ var _probe_dirs: Array[Vector3] = []
 ## and only the view's directions are asked.
 const WALL_PROBE_MIN_SPEED := 0.5
 
+## How far above the capsule's cylinder a wall probe's contact may sit before it is a head contact, not a wall (`[ceiling-slide-1]`).
+## A sideways probe touching a ceiling's edge or seam with the top cap came back with a near-level normal, so the ceiling counted as a wall:
+## the wall slide held the fall and the player hung and slid along the ceiling. Such a hit is asked again with the cap lowered below it ([method _below_cap_sweep]).
+const WALL_CAP_SLACK := 0.01
+
 
 ## The probe directions for a wall: both sides of the velocity when moving, then the view's four flat directions.
 ## Returns the motor's reused list, valid until the next call.
@@ -96,6 +101,10 @@ func _wall_contact(state: GSFpsState, command: GSFpsCommand) -> GSFpsBody.Hit:
 			continue
 		if hit.normal.dot(direction) >= 0.0:
 			continue
+		if hit.point.y > centre.y + height * 0.5 - tunables.radius + WALL_CAP_SLACK:
+			hit = _below_cap_sweep(centre, direction, height)
+			if not hit.hit or absf(hit.normal.y) > steepest or hit.normal.dot(direction) >= 0.0:
+				continue
 		if index < sideways and (beside == null or hit.fraction < beside.fraction):
 			beside = hit
 		if best == null or hit.fraction < best.fraction:
@@ -625,6 +634,14 @@ func _sweep(
 	hit.fraction = travelled / length
 
 	return hit
+
+
+## The wall probe again with the capsule's top lowered by up to a radius and its feet kept: a wall the cylinder would touch answers it, a ceiling edge the cap touched does not.
+func _below_cap_sweep(centre: Vector3, direction: Vector3, height: float) -> GSFpsBody.Hit:
+	var drop := minf(tunables.radius, height - 2.0 * tunables.radius)
+	if drop <= 0.0:
+		return GSFpsBody.Hit.miss()
+	return _sweep(centre - Vector3.UP * (drop * 0.5), direction * tunables.wall_reach, height - drop)
 
 
 ## View directions for a yaw and pitch, in degrees.

@@ -6,11 +6,11 @@ extends "res://examples/movement_selftest_net.gd"
 ##
 ## Most tests run on [GSFpsFlatBody] so a failure has one possible cause, the [GSFpsMotor]; [method _test_physics_body] covers the real implementation.
 
-const CHECKS := 544
+const CHECKS := 547
 
 ## Sections entered against sections that ran to their last line, and against this: a
 ## runtime error aborts a section silently. CHECKS is the other half (docs/testing.md).
-const SECTIONS := 66
+const SECTIONS := 67
 
 
 func _ready() -> void:
@@ -87,6 +87,7 @@ func _run_physics() -> void:
 	await _test_physics_graze_normal()
 	await _test_physics_crate_side()
 	await _test_physics_wall_sweep()
+	await _test_physics_ceiling_lip()
 	await _test_physics_steep_face_walk()
 	await _test_physics_slope_landing()
 	await _test_physics_wall_hug_speed()
