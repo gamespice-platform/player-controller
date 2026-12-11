@@ -1,4 +1,4 @@
-extends "res://examples/movement_selftest_physics.gd"
+extends "res://examples/movement_selftest_ceiling.gd"
 
 ## The hull view sections of the movement self-test (no physics server needed).
 
