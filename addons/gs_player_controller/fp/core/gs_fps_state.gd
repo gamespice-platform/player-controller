@@ -192,6 +192,19 @@ var wall_normal: Vector3:
 var tick: int = 0
 
 
+## [method GSFpsMotor.batch_steady]'s writes at a plain walker's tick start, in one call: the counters, the view, the
+## sprint and the stamina a motor without stamina leaves full. None marks [member batch_dirty], as their own writes do not.
+func begin_plain_tick(yaw_now: float, pitch_now: float, grounded: bool, sprint: bool) -> void:
+	tick += 1
+	_f[12] = yaw_now
+	pitch = pitch_now
+	ground_ticks = ground_ticks + 1 if grounded else 0
+	sprinting = sprint
+	stamina = 1.0
+	stamina_exhausted = false
+	stamina_delay_left = 0.0
+
+
 ## A readable name for a mode id; [param motor] supplies registered custom names, else the number is shown.
 static func mode_name(id: int, motor: RefCounted = null) -> String:  # a GSFpsMotor, untyped so this file and the motor do not keep each other's parsers alive
 	if id >= 0 and id < FIRST_CUSTOM_MODE:

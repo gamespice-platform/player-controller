@@ -1,5 +1,5 @@
 class_name GSFpsMotor
-extends "gs_fps_motor_native.gd"
+extends "gs_fps_motor_steady.gd"
 
 ## The movement simulation. Deterministic, engine-independent, and the only place movement rules live.
 ##
@@ -495,16 +495,6 @@ func _advance_clocks(state: GSFpsState, command: GSFpsCommand, delta: float, gro
 	f[_Cols.DASH_COOLDOWN_LEFT] = maxf(f[_Cols.DASH_COOLDOWN_LEFT] - delta, 0.0)
 	f[_Cols.WALL_RUN_COOLDOWN_LEFT] = maxf(f[_Cols.WALL_RUN_COOLDOWN_LEFT] - delta, 0.0)
 	state.batch_dirty = true
-
-
-func _wants_sprint(command: GSFpsCommand) -> bool:
-	var t := tunables
-	return (
-		t.can_sprint and (command.buttons & GSFpsCommand.BUTTON_SPRINT) != 0
-		and command.move.length_squared() > 0.0001 and not _effects.deny_move
-		and not (t.can_crouch and (command.buttons & GSFpsCommand.BUTTON_CROUCH))
-		and not (t.can_walk and (command.buttons & GSFpsCommand.BUTTON_WALK))
-	)
 
 
 ## Decides whether this tick sprints and moves stamina. Crouch and walk win over sprint, as in speed_for.

@@ -98,7 +98,7 @@ func _loop(batched: bool) -> Dictionary:
 	await get_tree().physics_frame
 	var per := float(_n * _ticks)
 	return {"apply": us[5] / float(maxi(us[6], 1)), "begin": us[0] / per, "add": us[1] / per, "finish": us[2] / per, "end": us[3] / per, "total": us[4] / per,
-		"digest": digest, "counters": hash(counters), "wired": wired, "rows": batch.rows, "runs": batch.runs}
+		"digest": digest, "counters": hash(counters), "wired": wired, "rows": batch.rows, "runs": batch.runs, "steady": batch.steady}
 
 
 ## One more batched run with GameSpice Sim's query timers on (--profile): engine queries per row and their cost, split by
@@ -172,9 +172,11 @@ func _run() -> void:
 	GSFpsMotorBatch.native_fill = not ("--no-fill" in OS.get_cmdline_user_args())
 	# --no-finish: finish cuts each row's columns out of the answer (GSFpsMotorBatch.native_finish off), the level-62 loop.
 	GSFpsMotorBatch.native_finish = not ("--no-finish" in OS.get_cmdline_user_args())
-	print("motor batch bench: n=%d ticks=%d columns=%s events=%s crouch=%s fill=%s finish=%s" % [
+	# --no-steady: add prepares every row by its steps (GSFpsMotorBatch.steady_rows off), the loop before it.
+	GSFpsMotorBatch.steady_rows = not ("--no-steady" in OS.get_cmdline_user_args())
+	print("motor batch bench: n=%d ticks=%d columns=%s events=%s crouch=%s fill=%s finish=%s steady=%s" % [
 		_n, _ticks, GSFpsMotorBatch.native_cols, GSFpsMotorBatch.native_events, GSFpsMotorBatch.native_crouch,
-		GSFpsMotorBatch.native_fill, GSFpsMotorBatch.native_finish])
+		GSFpsMotorBatch.native_fill, GSFpsMotorBatch.native_finish, GSFpsMotorBatch.steady_rows])
 	if not GSFpsPhysicsBody.native_available() or not GSFpsMotorBatch.available() or not ClassDB.class_exists(&"GSSimHullWorld"):
 		print("  gs-sim's motor batch is not loaded: skipped")
 		get_tree().quit(0)
@@ -199,8 +201,8 @@ func _run() -> void:
 			best = b
 		print("  rep %d: one-by-one %.1f us/player, batched %.1f (begin_tick %.1f add %.1f finish %.1f end_tick %.1f)" % [
 			rep, one["total"], b["total"], b["begin"], b["add"], b["finish"], b["end"]])
-	print("  best batched %.1f us/player/tick: begin_tick %.1f, add %.1f, finish %.1f (apply-only rows %.2f), end_tick %.1f; rows %d in %d runs" % [
-		best["total"], best["begin"], best["add"], best["finish"], best["apply"], best["end"], best["rows"], best["runs"]])
+	print("  best batched %.1f us/player/tick: begin_tick %.1f, add %.1f, finish %.1f (apply-only rows %.2f), end_tick %.1f; rows %d in %d runs, %d steady" % [
+		best["total"], best["begin"], best["add"], best["finish"], best["apply"], best["end"], best["rows"], best["runs"], best["steady"]])
 	if GSFpsController.phase_timers:
 		# --phases: begin_tick and end_tick split (GSFpsController.phase_us), us per player per tick of the best run.
 		var ph: PackedInt64Array = best["phases"]

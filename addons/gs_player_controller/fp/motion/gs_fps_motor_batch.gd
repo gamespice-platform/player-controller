@@ -42,6 +42,10 @@ static var native_fill: bool = true
 ## own ([code]GSSimMotorBatch.run_slots_into[/code], API 63) that [method finish] takes as is, not cut out of the answer.
 ## Same bits either way (examples/motor_batch_parity.gd). On by default; the operator switch. Read at [method start].
 static var native_finish: bool = true
+## Whether, with all of the above, a player whose resident row needs only this tick's command is prepared in one piece
+## ([method GSFpsMotor.batch_steady]) instead of by [method GSFpsMotor.batch_prepare]'s steps. Same bits either way
+## (examples/motor_batch_parity.gd). On by default; the operator switch for it. Read at [method start].
+static var steady_rows: bool = true
 
 ## Rows ticked natively, native calls, rows taken back and rows found stale, since the game last cleared them.
 var rows: int = 0
@@ -58,6 +62,8 @@ var finish_runs: int = 0
 var pushes: int = 0
 ## Of [member pushes], the ones a write that did not mark [member GSFpsState.batch_dirty] made (an error is printed).
 var unmarked: int = 0
+## Rows [method add] prepared in one piece ([member steady_rows]).
+var steady: int = 0
 
 var _native: Object = null
 ## Meta values per row: 4 where GameSpice Sim runs the rows' clocks too ([code]run_rows[/code]), else 3.
@@ -75,6 +81,8 @@ var _fill_ok := false
 ## Whether the library has [code]run_slots_into[/code] (API 63: [member native_finish]), and whether this loop uses it.
 var _finish_ok := false
 var _use_finish := false
+## Whether this loop tries [member steady_rows].
+var _use_steady := false
 ## Resident rows [method _slot_for] made.
 var _made: int = 0
 var _use_states := false
@@ -145,6 +153,7 @@ func start(delta: float) -> bool:
 	_use_cols = _cols_ok and native_cols
 	_use_states = _use_cols and _states_ok and native_state
 	_use_finish = _use_states and _finish_ok and native_finish
+	_use_steady = steady_rows and _use_states and _crouch_ok and native_crouch and _fill_ok and native_fill
 	_stride = _SLOT if _use_states and not _use_finish else _OUT
 	_delta = delta
 	_count = 0
@@ -180,6 +189,14 @@ func add(motor: GSFpsMotor, state: GSFpsState, command: GSFpsCommand, delta: flo
 	_states[row] = state
 	_commands[row] = command
 	_deltas[row] = delta if delta > 0.0 else _delta
+	if _use_steady and motor.batch_steady(state, command, _deltas[row], _extra, _meta, row, _meta_len, _native):
+		steady += 1
+		_stage[row] = GSFpsMotor.BATCH_READY
+		_slots[row] = motor.batch_slot
+		motor.batch_before = _before_ok and motor.batch_events_allowed and GSFpsTickEvents.native_slots
+		_sent_position[row] = motor.batch_slot_position
+		_sent_velocity[row] = motor.batch_slot_velocity
+		return row
 	var stage: int
 	motor.batch_states = _use_states and motor.batch_motor_state() != null
 	motor.batch_crouch = motor.batch_states and _crouch_ok and native_crouch
