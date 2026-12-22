@@ -407,6 +407,8 @@ func _slot_for(motor: GSFpsMotor, state: GSFpsState) -> int:
 		motor.batch_slot_owner = _native
 		motor.batch_slot_body = motor.batch_body
 		motor.batch_slot_state = state
+		if motor.batch_key >= 0:
+			motor.batch_slot_name()
 		state.batch_dirty = true
 		_made += 1
 	elif (

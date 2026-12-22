@@ -561,6 +561,21 @@ var batch_slot_tun_scale: float = 1.0
 var batch_slot_tun_custom := false
 var batch_slot_position := Vector3.ZERO
 var batch_slot_velocity := Vector3.ZERO
+## API 69. The player's row in GameSpice Sim's resident state table (a [code]GSSimPlayerState[/code] slot), -1 for none.
+## Set it once: every resident row this motor gets is named by it ([method batch_slot_name]), so native code finds the
+## player's motion from its state row with nothing sent per tick.
+var batch_key: int = -1:
+	set(value):
+		if value != batch_key:
+			batch_key = value
+			batch_slot_name()
+
+
+## Names the batch's row ([member batch_slot]) by [member batch_key]; nothing without a row or on a library without
+## [code]GSSimMotorBatch.slot_key[/code].
+func batch_slot_name() -> void:
+	if batch_slot >= 0 and batch_slot_owner != null and batch_slot_owner.has_method(&"slot_key"):  # perf-lint: allow dynamic_call rare path: once per row made or renamed
+		var _named: bool = batch_slot_owner.slot_key(batch_slot, batch_key)
 
 
 ## Gives back the batch's row ([member batch_slot]), if any.
