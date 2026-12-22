@@ -32,6 +32,12 @@ var actions: Dictionary = {
 ## On: the roles resolve to action names once and are checked again every [constant ACTION_RECHECK] samples; the same answers, without ~20 dictionary lookups and existence checks a tick.
 static var cache_actions: bool = true
 
+## Whether this platform can leave Shift held after it is up; see [method release_stuck_shift]. A test sets it elsewhere.
+static var shift_can_stick: bool = OS.get_name() == "Windows"
+
+## The process frame [method handle_event] last looked for a stuck Shift on.
+var _shift_checked_frame: int = -1
+
 ## Samples between re-resolving [member actions] against the input map, so an action added or a role renamed in place is picked up.
 const ACTION_RECHECK := 30
 
@@ -103,6 +109,14 @@ func _init(p_tunables: GSFpsTunables) -> void:
 
 ## Feeds an input event. Call from [method Node._input] with every event, not only mouse motion: a button press is latched until the next [method sample], which is how a wheel tick bound to jump reaches a command.
 func handle_event(event: InputEvent) -> void:
+	# Before the suspended check: the key-up is just as lost behind a menu or a chat box.
+	# A fast mouse sends many events a frame; one look is enough.
+	if shift_can_stick and _shift_checked_frame != Engine.get_process_frames() and _says_shift_up(event):
+		_shift_checked_frame = Engine.get_process_frames()
+		for role: String in actions:
+			if release_stuck_shift(event, actions[role]):
+				break
+
 	if suspended:
 		return
 
@@ -116,6 +130,43 @@ func handle_event(event: InputEvent) -> void:
 		var action: StringName = actions.get(role, &"")
 		if action != &"" and InputMap.has_action(action) and event.is_action_pressed(action):
 			_latched |= int(_BUTTON_ROLES[role])
+
+
+## Releases Shift when [param event] shows the key is up while [param action], bound to it, is still pressed. Returns whether it did.
+## [method handle_event] does this for [member actions]; call it for each of a game's own Shift-bound actions.
+## Windows drops the legacy Shift key-up, so Godot takes the release from raw input, which it reads before the queued key presses. A press or key repeat still queued when the key goes up is applied after its release, and Shift stays held until tapped again.
+static func release_stuck_shift(event: InputEvent, action: StringName) -> bool:
+	if not shift_can_stick or not _says_shift_up(event) or not _is_held_on_shift(action):
+		return false
+	_release_shift_key()
+	return true
+
+
+## A release of the key itself, not of the actions: another key still holding the same action keeps it.
+static func _release_shift_key() -> void:
+	var release := InputEventKey.new()
+	release.keycode = KEY_SHIFT
+	release.physical_keycode = KEY_SHIFT
+	Input.parse_input_event(release)
+
+
+## Whether [param event] carries the modifier state and says Shift is up. Shift's own events do not count.
+static func _says_shift_up(event: InputEvent) -> bool:
+	var mods := event as InputEventWithModifiers
+	if mods == null or mods.shift_pressed:
+		return false
+	var key := event as InputEventKey
+	return key == null or (key.keycode != KEY_SHIFT and key.physical_keycode != KEY_SHIFT)
+
+
+static func _is_held_on_shift(action: StringName) -> bool:
+	if action == &"" or not InputMap.has_action(action) or not Input.is_action_pressed(action):
+		return false
+	for bound: InputEvent in InputMap.action_get_events(action):
+		var key := bound as InputEventKey
+		if key != null and (key.keycode == KEY_SHIFT or key.physical_keycode == KEY_SHIFT):
+			return true
+	return false
 
 
 ## Builds the command for this tick and clears the accumulated mouse motion.
