@@ -234,6 +234,9 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 func _second_walker(how: int, world: Node3D, calls: ControllerBatch, controller: GSFpsController, spanned: Array) -> Object:
 	var other := _make_player(world, GSFpsController.Drive.LOCAL)
 	other.teleport(Vector3(12.0, 0.0, 0.0))
+	# Both are made on the same spot and no frame runs before tick 0, so the physics server still has the other there
+	# (a kinematic body moves on the next step): off every layer, or the walk steps up onto it.
+	(other.get_parent() as CharacterBody3D).collision_layer = 0
 	calls.resize(2)
 	calls.controllers[0] = other
 	calls.controllers[1] = controller
