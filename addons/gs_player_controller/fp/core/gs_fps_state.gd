@@ -29,19 +29,29 @@ var _f := PackedFloat64Array(_Cols.DEFAULTS)
 ## Whether a column the motor tick reads changed since GameSpice Sim's batch last took or answered them (API 49): every
 ## setter over [member _f] sets it (all but [member yaw] and [member previous_buttons], which the tick does not read), as
 ## does [method copy_from]. [GSFpsMotorBatch] keeps each player's columns natively across ticks and sends them again only
-## when it is set. Code that writes [member _f] or [method columns] directly sets it too.
+## when it is set. Code that writes [member _f] or [method columns] directly calls [method mark_dirty].
 var batch_dirty := true
+## The GameSpice Sim batch keeping this state's columns, and its row there: told once when they go out of date (API 72), so
+## native code that reads the row knows. Null on a library that does not ask.
+var batch_sink: Object = null
+var batch_sink_slot := -1
 
 var mode: int:
 	get: return int(_f[9])
-	set(v): _f[9] = v; batch_dirty = true
+	set(v):
+		_f[9] = v
+		if not batch_dirty: mark_dirty()
 
 var position: Vector3:
 	get: return Vector3(_f[0], _f[1], _f[2])
-	set(v): _f[0] = v.x; _f[1] = v.y; _f[2] = v.z; batch_dirty = true
+	set(v):
+		_f[0] = v.x; _f[1] = v.y; _f[2] = v.z
+		if not batch_dirty: mark_dirty()
 var velocity: Vector3:
 	get: return Vector3(_f[3], _f[4], _f[5])
-	set(v): _f[3] = v.x; _f[4] = v.y; _f[5] = v.z; batch_dirty = true
+	set(v):
+		_f[3] = v.x; _f[4] = v.y; _f[5] = v.z
+		if not batch_dirty: mark_dirty()
 
 ## View angles in degrees. Copied from the command each tick and kept here so a
 ## replay restores the view the tick was simulated with.
@@ -53,18 +63,24 @@ var pitch: float = 0.0
 ## 0 standing, 1 fully crouched. Fractional mid-transition.
 var crouch_fraction: float:
 	get: return _f[30]
-	set(v): _f[30] = v; batch_dirty = true
+	set(v):
+		_f[30] = v
+		if not batch_dirty: mark_dirty()
 
 ## Whether crouch was held on the command just applied.
 ## Distinct from [member crouch_fraction] > 0: releasing under a low ceiling stays crouched and retries the stand-up each tick.
 var crouch_held: bool:
 	get: return _f[31] != 0.0
-	set(v): _f[31] = 1.0 if v else 0.0; batch_dirty = true
+	set(v):
+		_f[31] = 1.0 if v else 0.0
+		if not batch_dirty: mark_dirty()
 
 ## Normal of the floor under the player. Up when airborne.
 var ground_normal: Vector3:
 	get: return Vector3(_f[6], _f[7], _f[8])
-	set(v): _f[6] = v.x; _f[7] = v.y; _f[8] = v.z; batch_dirty = true
+	set(v):
+		_f[6] = v.x; _f[7] = v.y; _f[8] = v.z
+		if not batch_dirty: mark_dirty()
 
 ## The collider the player is standing on, or 0. A local physics handle, so not replicated and not in [method equals].
 var ground_id: int:
@@ -72,7 +88,7 @@ var ground_id: int:
 	set(v):
 		_f[10] = v & 0xFFFFFFFF
 		_f[11] = v >> 32
-		batch_dirty = true
+		if not batch_dirty: mark_dirty()
 
 ## Id of the surface under the player, [code]&""[/code] when unmarked or airborne.
 ## Part of the simulation (it scales friction and acceleration), resolved from scene data so both machines agree. See [GSFpsSurfaceSet].
@@ -85,7 +101,9 @@ var modifiers: Array[Vector2i] = []
 ## Seconds since last on the ground, 0 while grounded. Drives coyote time; simulated seconds, so a replay reproduces it.
 var time_since_grounded: float:
 	get: return _f[15]
-	set(v): _f[15] = v; batch_dirty = true
+	set(v):
+		_f[15] = v
+		if not batch_dirty: mark_dirty()
 
 ## Seconds spent airborne in this stretch (mode AIR, a wall run included), 0 while anything else.
 ## Observed by the controller on live ticks only, so it is not replicated, not copied by [method copy_from] and not compared by [method equals]: a server reads it for statistics, a replay never feeds it. Unlike [member time_since_grounded] a jump does not seed it.
@@ -94,12 +112,16 @@ var airborne_time: float = 0.0
 ## Seconds since the jump button was pressed, or a large number if it never was.
 var time_since_jump_pressed: float:
 	get: return _f[16]
-	set(v): _f[16] = v; batch_dirty = true
+	set(v):
+		_f[16] = v
+		if not batch_dirty: mark_dirty()
 
 ## Seconds since the last jump left the ground.
 var time_since_jump: float:
 	get: return _f[14]
-	set(v): _f[14] = v; batch_dirty = true
+	set(v):
+		_f[14] = v
+		if not batch_dirty: mark_dirty()
 
 ## Consecutive ticks spent on the ground, 0 while airborne.
 ## Ticks, not seconds: a perfect hop must score the same at 64 Hz and 128 Hz. In the state so a rewind does not reset it.
@@ -114,29 +136,39 @@ var previous_buttons: int:
 ## In the state so a rewind replays a slide as a slide. See [member GSFpsTunables.slide_enabled].
 var slide_time: float:
 	get: return _f[17]
-	set(v): _f[17] = v; batch_dirty = true
+	set(v):
+		_f[17] = v
+		if not batch_dirty: mark_dirty()
 
 ## Seconds before another slide may start. 0 when one may.
 var slide_cooldown_left: float:
 	get: return _f[18]
-	set(v): _f[18] = v; batch_dirty = true
+	set(v):
+		_f[18] = v
+		if not batch_dirty: mark_dirty()
 
 ## Seconds before the launch ability may be used again, 0 when it may.
 ## Not replicated: the server decides, and the snapshot carries the velocity it produced.
 var launch_cooldown_left: float:
 	get: return _f[19]
-	set(v): _f[19] = v; batch_dirty = true
+	set(v):
+		_f[19] = v
+		if not batch_dirty: mark_dirty()
 
 ## Seconds before the dash may be used again. Replicated with the launch's; see
 ## [GSFpsNetSync].
 var dash_cooldown_left: float:
 	get: return _f[20]
-	set(v): _f[20] = v; batch_dirty = true
+	set(v):
+		_f[20] = v
+		if not batch_dirty: mark_dirty()
 
 ## Seconds before another wall run may start ([member GSFpsTunables.wall_run_cooldown]).
 var wall_run_cooldown_left: float:
 	get: return _f[21]
-	set(v): _f[21] = v; batch_dirty = true
+	set(v):
+		_f[21] = v
+		if not batch_dirty: mark_dirty()
 
 ## Sprint stamina, 0 empty to 1 full. Held in the state so a rewind restores it (see [GSFpsNetSync.pack_stamina]).
 var stamina: float = 1.0
@@ -154,39 +186,51 @@ var sprinting: bool = false
 ## In the state and snapshot so a rewind does not replay a wall run as a fall. See [member GSFpsTunables.wall_run_enabled].
 var wall_run_time: float:
 	get: return _f[22]
-	set(v): _f[22] = v; batch_dirty = true
+	set(v):
+		_f[22] = v
+		if not batch_dirty: mark_dirty()
 
 ## A run has ended in this airborne stretch, so no other may start until the player lands
 ## or wall-jumps. Without it a run that timed out on a wall would start again on the next
 ## tick, and the time cap would mean nothing.
 var wall_run_spent: bool:
 	get: return _f[23] != 0.0
-	set(v): _f[23] = 1.0 if v else 0.0; batch_dirty = true
+	set(v):
+		_f[23] = 1.0 if v else 0.0
+		if not batch_dirty: mark_dirty()
 
 ## Wall jumps made off the wall at [member wall_jump_heading] since last on the ground.
 ## 0 when there is no such wall. See [member GSFpsTunables.wall_jump_max_per_wall].
 var wall_jump_count: int:
 	get: return int(_f[24])
-	set(v): _f[24] = v; batch_dirty = true
+	set(v):
+		_f[24] = v
+		if not batch_dirty: mark_dirty()
 
 ## Wall jumps off any wall since last on the ground, 0..3. See
 ## [member GSFpsTunables.wall_jump_max_per_air]. Never less than [member wall_jump_count].
 var wall_jumps_in_air: int:
 	get: return int(_f[25])
-	set(v): _f[25] = v; batch_dirty = true
+	set(v):
+		_f[25] = v
+		if not batch_dirty: mark_dirty()
 
 ## Which wall [member wall_jump_count] counts, as the heading of its normal in eighths
 ## of a turn (0..7). Quantised in the simulation itself, not only on the wire, so a value
 ## restored from a snapshot is the one the simulation made.
 var wall_jump_heading: int:
 	get: return int(_f[26])
-	set(v): _f[26] = v; batch_dirty = true
+	set(v):
+		_f[26] = v
+		if not batch_dirty: mark_dirty()
 
 ## The normal of the wall being run along or touched this tick, or zero.
 ## An output the motor writes each tick (not replicated or compared), read by [GSFpsView] to roll the camera.
 var wall_normal: Vector3:
 	get: return Vector3(_f[27], _f[28], _f[29])
-	set(v): _f[27] = v.x; _f[28] = v.y; _f[29] = v.z; batch_dirty = true
+	set(v):
+		_f[27] = v.x; _f[28] = v.y; _f[29] = v.z
+		if not batch_dirty: mark_dirty()
 
 ## Ticks simulated. Diagnostic; not compared.
 var tick: int = 0
@@ -271,9 +315,16 @@ func horizontal_speed() -> float:
 	return Vector2(_f[3], _f[5]).length()
 
 
+## Sets [member batch_dirty] and tells [member batch_sink]. Call it only when the flag is not set.
+func mark_dirty() -> void:
+	batch_dirty = true
+	if batch_sink != null:
+		batch_sink.slot_stale(batch_sink_slot)  # perf-lint: allow dynamic_call optional gs-sim class, once per change after a push
+
+
 func copy_from(other: GSFpsState) -> void:
 	_f = other._f.duplicate()  # perf-lint: allow alloc copy required: aliasing would let a rewind write through
-	batch_dirty = true
+	if not batch_dirty: mark_dirty()
 	pitch = other.pitch
 	surface = other.surface
 	# Two empty lists are already equal: a duplicate of nothing allocates an Array to be thrown away next tick.

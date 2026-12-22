@@ -80,6 +80,7 @@ var _before_ok := false
 var _fill_ok := false
 ## Whether the library has [code]run_slots_into[/code] (API 63: [member native_finish]), and whether this loop uses it.
 var _finish_ok := false
+var _stale_ok := false
 var _use_finish := false
 ## Whether this loop tries [member steady_rows].
 var _use_steady := false
@@ -271,7 +272,7 @@ func finish(row: int) -> bool:
 				else:
 					motor.batch_apply(state, _commands[row], _out, _applied_at)
 				# Not through the setters, and no resident row took it: one kept from native_state on is stale now.
-				state.batch_dirty = true
+				if not state.batch_dirty: state.mark_dirty()
 			return _meta[row * _meta_len] == 3
 	motor.batch_resume(state, _commands[row], _deltas[row])
 	return false
@@ -356,6 +357,7 @@ func _take_native() -> void:
 	_crouch_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"crouch_rows")
 	_before_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"slot_push_before")
 	_fill_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"row_fill")
+	_stale_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"slot_stale")
 	_finish_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"run_slots_into")
 
 
@@ -388,7 +390,7 @@ func _refill_cols(motor: GSFpsMotor, state: GSFpsState, row: int) -> void:
 	if motor.batch_states:
 		_extra[e + 1] = motor.batch_rest_bits(state)
 	if _use_states:
-		state.batch_dirty = true
+		if not state.batch_dirty: state.mark_dirty()
 	else:
 		_cols[row] = state._f
 
@@ -422,9 +424,12 @@ func _slot_for(motor: GSFpsMotor, state: GSFpsState) -> int:
 		motor.batch_slot_owner = _native
 		motor.batch_slot_body = motor.batch_body
 		motor.batch_slot_state = state
+		if _stale_ok:
+			state.batch_sink = _native
+			state.batch_sink_slot = motor.batch_slot
 		if motor.batch_key >= 0:
 			motor.batch_slot_name()
-		state.batch_dirty = true
+		if not state.batch_dirty: state.mark_dirty()
 		_made += 1
 	elif (
 		motor.batch_slot_tun_for != tun or motor.batch_slot_tun_rev != tun.revision
@@ -439,7 +444,7 @@ func _slot_for(motor: GSFpsMotor, state: GSFpsState) -> int:
 	):
 		unmarked += 1
 		push_error("GSFpsMotorBatch: a state's columns changed without GSFpsState.batch_dirty; sent again")
-		state.batch_dirty = true
+		if not state.batch_dirty: state.mark_dirty()
 	motor.batch_slot_tun_for = tun
 	motor.batch_slot_tun_rev = tun.revision
 	motor.batch_slot_tun_scale = motor.max_speed_scale

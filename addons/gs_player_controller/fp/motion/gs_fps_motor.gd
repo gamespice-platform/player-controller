@@ -494,7 +494,7 @@ func _advance_clocks(state: GSFpsState, command: GSFpsCommand, delta: float, gro
 	f[_Cols.LAUNCH_COOLDOWN_LEFT] = maxf(f[_Cols.LAUNCH_COOLDOWN_LEFT] - delta, 0.0)
 	f[_Cols.DASH_COOLDOWN_LEFT] = maxf(f[_Cols.DASH_COOLDOWN_LEFT] - delta, 0.0)
 	f[_Cols.WALL_RUN_COOLDOWN_LEFT] = maxf(f[_Cols.WALL_RUN_COOLDOWN_LEFT] - delta, 0.0)
-	state.batch_dirty = true
+	if not state.batch_dirty: state.mark_dirty()
 
 
 ## Decides whether this tick sprints and moves stamina. Crouch and walk win over sprint, as in speed_for.

@@ -582,6 +582,8 @@ func batch_slot_name() -> void:
 func batch_slot_release() -> void:
 	if batch_slot >= 0 and batch_slot_owner != null:
 		batch_slot_owner.slot_remove(batch_slot)
+	if batch_slot_state != null:
+		batch_slot_state.batch_sink = null
 	batch_slot = -1
 	batch_slot_owner = null
 	batch_slot_body = null
@@ -593,6 +595,8 @@ func _notification(what: int) -> void:
 	# A RefCounted cannot call its own methods while being deleted, so the slot goes back inline.
 	if what == NOTIFICATION_PREDELETE and batch_slot >= 0 and batch_slot_owner != null:
 		batch_slot_owner.slot_remove(batch_slot)
+		if batch_slot_state != null:
+			batch_slot_state.batch_sink = null
 
 
 ## Ends a [constant BATCH_READY] tick with the batch's answer, the 45 values at [param at] in [param out].
