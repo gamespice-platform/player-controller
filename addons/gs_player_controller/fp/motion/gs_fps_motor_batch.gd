@@ -277,6 +277,21 @@ func finish(row: int) -> bool:
 	return false
 
 
+## How far from [param row], before [param limit], the rows' answers are in hand and the hull world was told of them: a
+## [method finish] of each would only write its state and answer true. [param row] when its own is not (API 71).
+func ready_to(row: int, limit: int) -> int:
+	if not _use_states or row < _out_from:
+		return row
+	var most := mini(limit, _out_to)
+	var r := row
+	while r < most and _stage[r] == GSFpsMotor.BATCH_READY and _meta[r * _meta_len] == 3:
+		var f := _states[r]._f
+		if Vector3(f[0], f[1], f[2]) != _sent_position[r] or Vector3(f[3], f[4], f[5]) != _sent_velocity[r]:
+			break
+		r += 1
+	return r
+
+
 ## Writes row [param row]'s state after its motor into [param into] at [param at], [constant POST] values: velocity x and z,
 ## mode, crouch fraction, slide time, wall-run time, sprinting (1 or 0); GameSpice Sim's [code]GSSimPlayerPost[/code]
 ## input columns. Call it after [method finish] of that row, before the next row's. True when they came from the batch's answer
