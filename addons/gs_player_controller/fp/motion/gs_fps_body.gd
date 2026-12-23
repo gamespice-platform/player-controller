@@ -73,6 +73,12 @@ func native_batch(_meta: PackedInt64Array, _at: int, _hulls_mode: int = 0) -> Ob
 	return null
 
 
+## [method native_batch] for a row whose tick GameSpice Sim's batch also opens and closes ([method begin_tick] and
+## [method end_tick] do not run in script; API 75), or null when this body's tick must be opened here.
+func native_batch_open(_meta: PackedInt64Array, _at: int) -> Object:
+	return null
+
+
 ## A batched tick of this body ran: what [method native_tick] would have counted.
 func native_batch_done(_world_touches: int, _hull_blocks: int, _hull_stops: int) -> void:
 	pass

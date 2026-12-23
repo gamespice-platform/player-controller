@@ -185,6 +185,7 @@ func batch_cancel(state: GSFpsState = null, command: GSFpsCommand = null, delta:
 			_batch_settle(state, command, delta)
 	batch_clocks = 0
 	_crouch_pending = false
+	_body_waits = false
 	body.end_tick()
 
 

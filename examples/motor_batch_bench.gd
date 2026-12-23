@@ -174,9 +174,12 @@ func _run() -> void:
 	GSFpsMotorBatch.native_finish = not ("--no-finish" in OS.get_cmdline_user_args())
 	# --no-steady: add prepares every row by its steps (GSFpsMotorBatch.steady_rows off), the loop before it.
 	GSFpsMotorBatch.steady_rows = not ("--no-steady" in OS.get_cmdline_user_args())
-	print("motor batch bench: n=%d ticks=%d columns=%s events=%s crouch=%s fill=%s finish=%s steady=%s" % [
+	# --no-body: a steady row's body tick is opened and closed in script (GSFpsMotorBatch.native_body off).
+	GSFpsMotorBatch.native_body = not ("--no-body" in OS.get_cmdline_user_args())
+	print("motor batch bench: n=%d ticks=%d columns=%s events=%s crouch=%s fill=%s finish=%s steady=%s body=%s" % [
 		_n, _ticks, GSFpsMotorBatch.native_cols, GSFpsMotorBatch.native_events, GSFpsMotorBatch.native_crouch,
-		GSFpsMotorBatch.native_fill, GSFpsMotorBatch.native_finish, GSFpsMotorBatch.steady_rows])
+		GSFpsMotorBatch.native_fill, GSFpsMotorBatch.native_finish, GSFpsMotorBatch.steady_rows,
+		GSFpsMotorBatch.native_body])
 	if not GSFpsPhysicsBody.native_available() or not GSFpsMotorBatch.available() or not ClassDB.class_exists(&"GSSimHullWorld"):
 		print("  gs-sim's motor batch is not loaded: skipped")
 		get_tree().quit(0)

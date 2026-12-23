@@ -6,6 +6,9 @@ extends GSFpsBody
 ## First collider id reported for a hull; a hit on box n has id [constant HULL_ID_BASE] + n.
 const HULL_ID_BASE := 1 << 24
 
+## What a tick the batch opens does not call, or calls differently ([method native_batch_open]).
+const TICK_METHODS: Array[StringName] = [&"begin_tick", &"end_tick", &"native_batch", &"native_batch_open", &"_sync"]
+
 ## Sweeps stopped by a hull rather than the world, for tests and tuning.
 static var hull_stops: int = 0
 
@@ -22,6 +25,9 @@ var _in_tick: bool = false
 var _sent: bool = false
 ## Sent where the native tick reads no list (modes 2 and 3), instead of a new Array a player a tick; never written.
 var _no_hulls: Array = []
+## The [member inner] that [member _opens] was found for, and whether the batch may open this body's tick ([method native_batch_open]).
+var _open_for: GSFpsBody = null
+var _opens: bool = false
 var _near := GSFpsFlatBody.new()
 var _near_index := PackedInt32Array()
 
@@ -215,6 +221,38 @@ func native_batch(meta: PackedInt64Array, at: int, hulls_mode: int = 0) -> Objec
 		return null
 	_sync()
 	return inner.native_batch(meta, at, 3)
+
+
+func native_batch_open(meta: PackedInt64Array, at: int) -> Object:
+	if inner == null or hull_world == null or _in_tick or _gathered or _sent:
+		return null
+	if _open_for != inner:
+		_open_for = inner
+		_opens = _stock_ticks()
+	if not _opens:
+		return null
+	_sync()
+	return inner.native_batch(meta, at, 3)
+
+
+## Whether neither this body nor [member inner] overrides a method a tick opened by the batch leaves out: a game's override wins.
+func _stock_ticks() -> bool:
+	var stock: Script = null
+	if inner is GSFpsPhysicsBody:
+		stock = GSFpsPhysicsBody
+	elif inner is GSFpsFlatBody:
+		stock = GSFpsFlatBody
+	if stock == null:
+		return false
+	return _own_ticks(get_script()) == _own_ticks(GSFpsHullBody) and _own_ticks(inner.get_script()) == _own_ticks(stock)
+
+
+## How many definitions of a tick's methods [param script] and what it extends have: one more for each override.
+static func _own_ticks(script: Script) -> int:
+	var count := 0
+	for m in script.get_script_method_list():
+		count += int(TICK_METHODS.has(StringName(m["name"])))  # perf-lint: allow alloc once per wrapped body, the answer is kept
+	return count
 
 
 func native_batch_done(touches: int, blocks: int, stops: int) -> void:

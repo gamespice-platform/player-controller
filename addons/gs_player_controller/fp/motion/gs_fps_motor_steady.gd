@@ -56,11 +56,16 @@ func batch_steady(
 	if rest and (not _rest_native or idle_fast_path and buttons == 0 and move == Vector2.ZERO):
 		return false
 	var at := row * meta_len
-	body.begin_tick()
-	batch_body = body.native_batch(meta, at)
+	var bits := 4 | ROW_CROUCH | ROW_FILL
+	batch_body = body.native_batch_open(meta, at) if GSFpsMotorBatch.opens_bodies else null
+	if batch_body != null:
+		bits |= ROW_BODY
+	else:
+		body.begin_tick()
+		batch_body = body.native_batch(meta, at)
 	if batch_body == null or batch_body != batch_slot_body:
 		return false
-	var bits := 4 | ROW_CROUCH | ROW_FILL
+	_body_waits = bits & ROW_BODY != 0
 	if reuse_settled_ground:
 		bits |= 2
 	if rest and state.surface == _rest_surface and (_rest_ground_node == null or _rest_ground_unmoved()):

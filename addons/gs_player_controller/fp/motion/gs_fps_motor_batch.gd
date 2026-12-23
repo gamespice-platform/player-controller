@@ -46,6 +46,12 @@ static var native_finish: bool = true
 ## ([method GSFpsMotor.batch_steady]) instead of by [method GSFpsMotor.batch_prepare]'s steps. Same bits either way
 ## (examples/motor_batch_parity.gd). On by default; the operator switch for it. Read at [method start].
 static var steady_rows: bool = true
+## Whether, on [member steady_rows], GameSpice Sim also opens and closes a steady row's body tick
+## ([method GSFpsBody.native_batch_open], API 75). Same bits either way (examples/motor_batch_parity.gd). On by default;
+## the operator switch for it. Read at [method start].
+static var native_body: bool = true
+## [member native_body] as the running loop found it: the library has [code]row_body[/code] and the loop tries steady rows.
+static var opens_bodies: bool = false
 
 ## Rows ticked natively, native calls, rows taken back and rows found stale, since the game last cleared them.
 var rows: int = 0
@@ -64,6 +70,8 @@ var pushes: int = 0
 var unmarked: int = 0
 ## Rows [method add] prepared in one piece ([member steady_rows]).
 var steady: int = 0
+## Of [member steady], the ones whose body tick GameSpice Sim opened and closed ([member native_body]).
+var opened: int = 0
 
 var _native: Object = null
 ## Meta values per row: 4 where GameSpice Sim runs the rows' clocks too ([code]run_rows[/code]), else 3.
@@ -78,6 +86,8 @@ var _crouch_ok := false
 var _before_ok := false
 ## Whether the library has [code]row_fill[/code] (API 62: [member GSFpsMotor.batch_fill]).
 var _fill_ok := false
+## Whether the library has [code]row_body[/code] (API 75: [member native_body]).
+var _body_ok := false
 ## Whether the library has [code]run_slots_into[/code] (API 63: [member native_finish]), and whether this loop uses it.
 var _finish_ok := false
 var _stale_ok := false
@@ -155,6 +165,7 @@ func start(delta: float) -> bool:
 	_use_states = _use_cols and _states_ok and native_state
 	_use_finish = _use_states and _finish_ok and native_finish
 	_use_steady = steady_rows and _use_states and _crouch_ok and native_crouch and _fill_ok and native_fill
+	opens_bodies = _use_steady and _body_ok and native_body
 	_stride = _SLOT if _use_states and not _use_finish else _OUT
 	_delta = delta
 	_count = 0
@@ -192,6 +203,7 @@ func add(motor: GSFpsMotor, state: GSFpsState, command: GSFpsCommand, delta: flo
 	_deltas[row] = delta if delta > 0.0 else _delta
 	if _use_steady and motor.batch_steady(state, command, _deltas[row], _extra, _meta, row, _meta_len, _native):
 		steady += 1
+		opened += int(motor._body_waits)
 		_stage[row] = GSFpsMotor.BATCH_READY
 		_slots[row] = motor.batch_slot
 		motor.batch_before = _before_ok and motor.batch_events_allowed and GSFpsTickEvents.native_slots
@@ -364,6 +376,7 @@ func _take_native() -> void:
 	_crouch_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"crouch_rows")
 	_before_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"slot_push_before")
 	_fill_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"row_fill")
+	_body_ok = _fill_ok and ClassDB.class_has_method(NATIVE_CLASS, &"row_body")
 	_stale_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"slot_stale")
 	_finish_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"run_slots_into")
 

@@ -636,7 +636,10 @@ func batch_apply_cols(
 	else:
 		_native_full_settle(state, _native_tick_flags(state, out, at))
 		_native_full_counters(out, at)
-	body.end_tick()
+	if _body_waits:
+		_body_waits = false
+	else:
+		body.end_tick()
 
 
 ## The rest stamp [code]GSSimMotorBatch.run_states[/code] keeps natively (GameSpice Sim's [code]GSSimMotorState[/code], API 38),
@@ -656,6 +659,8 @@ var batch_crouch := false
 ## command's yaw, so [method batch_apply_cols] keeps the state's columns as they come.
 var batch_fill := false
 var _crouch_pending := false
+## The row left opening and closing [member GSFpsMotor.body]'s tick to GameSpice Sim (row bit [constant ROW_BODY], API 75).
+var _body_waits := false
 ## Set by the controller at its tick start ([method batch_events_begin], API 47): nothing but the motor
 ## has written the state since its end-of-tick snapshot, so a [code]run_states[/code] row may ask GameSpice Sim what the
 ## tick changed (row bit [constant ROW_EVENTS]). [method batch_prepare] adds what it knows: the clocks left to the row,
@@ -671,6 +676,8 @@ var batch_before := false
 const ROW_EVENTS := 8
 const ROW_CROUCH := 16
 const ROW_FILL := 32
+## Row bit: GameSpice Sim opens and closes the row's body tick (its [code]row_body[/code], API 75).
+const ROW_BODY := 64
 const EVENTS_KNOWN := 64
 const EVENT_MODE := 128
 const EVENT_Y := 256
@@ -778,6 +785,9 @@ func _states_settle(state: GSFpsState, cols: PackedFloat64Array, out: PackedFloa
 ## Runs the crouch a prepared row left to GameSpice Sim ([member batch_crouch]) here instead: the row will not go to the
 ## batch after all, or is refilled from the state.
 func batch_crouch_now(state: GSFpsState, command: GSFpsCommand, delta: float) -> void:
+	if _body_waits:
+		_body_waits = false
+		body.begin_tick()
 	if _crouch_pending:
 		_crouch_pending = false
 		_update_crouch(state, command, delta)

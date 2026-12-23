@@ -30,7 +30,7 @@ func _snap(s: GSFpsState, motor: GSFpsMotor) -> PackedByteArray:
 func _batch_replay(
 	batched: bool, hz: int, variant: int, streams: Array, cols: bool = true, native_state: bool = true,
 	native_events: bool = true, swap_at: int = -1, native_fill: bool = true, native_finish: bool = true,
-	scale_mode: int = 0, steady_rows: bool = true
+	scale_mode: int = 0, steady_rows: bool = true, native_body: bool = true
 ) -> Dictionary:
 	GSFpsMotorBatch.native_cols = cols
 	GSFpsMotorBatch.native_state = native_state
@@ -38,6 +38,7 @@ func _batch_replay(
 	GSFpsMotorBatch.native_fill = native_fill
 	GSFpsMotorBatch.native_finish = native_finish
 	GSFpsMotorBatch.steady_rows = steady_rows
+	GSFpsMotorBatch.native_body = native_body
 	GSFpsPhysicsBody.native_enabled = true
 	GSFpsMotor.native_tick = true
 	GSFpsMotor.native_full = true
@@ -240,6 +241,7 @@ func _batch_runs() -> void:
 			_fill_check(a, _batch_replay(true, hz, variant, streams, true, true, true, -1, false), b, label)
 			_finish_check(a, _batch_replay(true, hz, variant, streams, true, true, true, -1, true, false), b, label)
 			_steady_check(a, _batch_replay(true, hz, variant, streams, true, true, true, -1, true, true, 0, false), b, label)
+			_body_check(a, _batch_replay(true, hz, variant, streams, true, true, true, -1, true, true, 0, true, false), b, label)
 			if hz == 66:
 				_scale_check(hz, variant, streams, label)
 			if variant == 0:
@@ -367,6 +369,29 @@ func _steady_check(a: Dictionary, off: Dictionary, on: Dictionary, label: String
 		print("  %s: the library has no row_fill; no row was prepared in one piece" % label)
 
 
+## A steady row whose body tick gs-sim opens and closes ([member GSFpsMotorBatch.native_body], API 75) gives what one the
+## script opens does, over the same rows.
+func _body_check(a: Dictionary, off: Dictionary, on: Dictionary, label: String) -> void:
+	for run: Array in [["native_body off", off], ["native_body on", on]]:
+		var b: Dictionary = run[1]
+		var first := -1
+		for i in range(BATCH_TICKS):
+			if a["ticks"][i] != b["ticks"][i] or a["cols"][i] != b["cols"][i]:
+				first = i
+				break
+		_check(first < 0 and a["counters"] == b["counters"], label + ": %s gives the loop's whole columns every tick%s" % [
+			run[0], "" if first < 0 else " (first differs at tick %d)" % first])
+	var off_batch: GSFpsMotorBatch = off["batch"]
+	var on_batch: GSFpsMotorBatch = on["batch"]
+	_check(off_batch.opened == 0 and off_batch.steady == on_batch.steady and off_batch.rows == on_batch.rows,
+		label + ": native_body off opens every body here, over as many steady rows")
+	if ClassDB.class_has_method(GSFpsMotorBatch.NATIVE_CLASS, &"row_body"):
+		_check(on_batch.opened > 0 and on_batch.opened == on_batch.steady, label + ": gs-sim opened the body of %d of %d steady rows" % [
+			on_batch.opened, on_batch.steady])
+	else:
+		print("  %s: the library has no row_body; every body was opened in script" % label)
+
+
 ## The batch over 55-value rows ([member GSFpsMotorBatch.native_cols] off) is held to the loop as well, so both of its
 ## paths stay; where the library has [code]run_cols[/code] the default run went through it.
 func _cols_check(a: Dictionary, rows: Dictionary, cols: Dictionary, label: String) -> void:
@@ -451,6 +476,7 @@ func _run() -> void:
 	GSFpsMotorBatch.native_fill = true
 	GSFpsMotorBatch.native_finish = true
 	GSFpsMotorBatch.steady_rows = true
+	GSFpsMotorBatch.native_body = true
 	GSFpsPhysicsBody.native_enabled = true
 	GSFpsMotor.native_tick = false
 	GSFpsMotor.native_full = true
