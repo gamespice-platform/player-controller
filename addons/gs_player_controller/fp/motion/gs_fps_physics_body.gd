@@ -403,6 +403,18 @@ func end_tick() -> void:
 		_native.end_tick()
 
 
+## Whether the batch may open this body's tick: 1 yes, 0 no (a subclass overrides one of [constant TICK_METHODS]), -1 not looked up.
+var _opens: int = -1
+
+
+func native_batch_open(meta: PackedInt64Array, at: int) -> Object:
+	if _in_tick:
+		return null
+	if _opens < 0:
+		_opens = int(_own_ticks(get_script()) == _own_ticks(GSFpsPhysicsBody))
+	return native_batch(meta, at) if _opens == 1 else null
+
+
 ## The query itself; see [method _raw_rest_or_null].
 func _raw_rest_query(at: Vector3, height: float, radius: float) -> Hit:
 	_queries += 1

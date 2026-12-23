@@ -6,8 +6,6 @@ extends GSFpsBody
 ## First collider id reported for a hull; a hit on box n has id [constant HULL_ID_BASE] + n.
 const HULL_ID_BASE := 1 << 24
 
-## What a tick the batch opens does not call, or calls differently ([method native_batch_open]).
-const TICK_METHODS: Array[StringName] = [&"begin_tick", &"end_tick", &"native_batch", &"native_batch_open", &"_sync"]
 
 ## Sweeps stopped by a hull rather than the world, for tests and tuning.
 static var hull_stops: int = 0
@@ -245,14 +243,6 @@ func _stock_ticks() -> bool:
 	if stock == null:
 		return false
 	return _own_ticks(get_script()) == _own_ticks(GSFpsHullBody) and _own_ticks(inner.get_script()) == _own_ticks(stock)
-
-
-## How many definitions of a tick's methods [param script] and what it extends have: one more for each override.
-static func _own_ticks(script: Script) -> int:
-	var count := 0
-	for m in script.get_script_method_list():
-		count += int(TICK_METHODS.has(StringName(m["name"])))  # perf-lint: allow alloc once per wrapped body, the answer is kept
-	return count
 
 
 func native_batch_done(touches: int, blocks: int, stops: int) -> void:

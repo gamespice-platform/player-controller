@@ -79,6 +79,18 @@ func native_batch_open(_meta: PackedInt64Array, _at: int) -> Object:
 	return null
 
 
+## What a tick the batch opens does not call, or calls differently ([method native_batch_open]).
+const TICK_METHODS: Array[StringName] = [&"begin_tick", &"end_tick", &"native_batch", &"native_batch_open", &"_sync"]
+
+
+## How many definitions of a tick's methods [param script] and what it extends have: one more for each override.
+static func _own_ticks(script: Script) -> int:
+	var count := 0
+	for m in script.get_script_method_list():
+		count += int(TICK_METHODS.has(StringName(m["name"])))  # perf-lint: allow alloc once per wrapped body, the answer is kept
+	return count
+
+
 ## A batched tick of this body ran: what [method native_tick] would have counted.
 func native_batch_done(_world_touches: int, _hull_blocks: int, _hull_stops: int) -> void:
 	pass
