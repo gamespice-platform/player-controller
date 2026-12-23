@@ -278,6 +278,13 @@ func finish(row: int) -> bool:
 	return false
 
 
+## Runs the native call now when no [method finish] has yet and the first row waits for it, so a game may read the rows' answers
+## before a first player who has no motor tick. States change at their [method finish] as before (API 73).
+func run_ahead() -> void:
+	if _use_states and _out_to == 0 and _count > 0 and _stage[0] == GSFpsMotor.BATCH_READY:
+		_run(0)
+
+
 ## How far from [param row], before [param limit], the rows' answers are in hand and the hull world was told of them: a
 ## [method finish] of each would only write its state and answer true. [param row] when its own is not (API 71).
 func ready_to(row: int, limit: int) -> int:

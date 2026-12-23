@@ -20,7 +20,8 @@ extends RefCounted
 ##
 ## A game whose own work after many rows is one native call takes neighbouring rows together (API 71): it marks them in
 ## [member span_rows] during the first row's [code]post[/code], and [member span] and [member span_post] run once for the
-## run of them instead of [code]live[/code] and [code]post[/code] per row. Without [member span] nothing changes.
+## run of them instead of [code]live[/code] and [code]post[/code] per row. Without [member span] nothing changes. With
+## [member span_rests] (API 73) a run also goes on through marked rows that have no motor tick.
 ##
 ## No class_name: preload by path ([code]fp/nodes/gs_fps_controller_batch.gd[/code]); [code]examples/tick_events_parity[/code]
 ## holds it to the one-by-one course.
@@ -50,6 +51,9 @@ var span_rows := PackedByteArray()
 ## [code]limit[/code] (exclusive), all marked, their motor answers ready and the hull world told of them. It answers the
 ## row its run ends before; [code]from[/code] takes none, and that row goes the ordinary way. It must not move or kill anybody.
 var span := Callable()
+## Whether [member span] may be offered rows without a motor tick ([constant NO_MOTOR]) between the others. False keeps a run
+## to motor rows. One whose state a script changed since ([member GSFpsState.batch_dirty]) always ends the run.
+var span_rests := false
 ## [code](from: int, to: int) -> void[/code]: the game's part after the motor's answers and the controllers' tick ends of
 ## the rows [member span] took. It must not move or kill anybody either.
 var span_post := Callable()
@@ -127,10 +131,11 @@ func _finish_rows(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEve
 		var row := rows[i]
 		if row == ABSENT:
 			continue
-		if spans and row >= 0 and span_rows[i] != 0:
+		if spans and span_rows[i] != 0 and (row >= 0 or span_rests):
 			spanned = _run_span(batch, tick_number, events, i)
 			if spanned > i:
-				motored += spanned - i
+				for k in range(i, spanned):
+					motored += int(rows[k] >= 0)
 				continue
 		if not bool(live.call(i)):  # perf-lint: allow dynamic_call the game hook per row is the batch API (level 53)
 			faults += 1
@@ -155,17 +160,33 @@ func _finish_rows(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEve
 ## The run of marked rows from [param from] on, taken together as far as the game goes ([member span]). Answers the row after
 ## it; [param from] when none was taken, and nothing happened.
 func _run_span(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, from: int) -> int:
-	var first := rows[from]
 	var most := mini(controllers.size(), from + SPAN_ROWS)
 	var limit := from
-	while limit < most and span_rows[limit] != 0 and rows[limit] == first + limit - from \
-			and not controllers[limit].has_external_velocity():
+	var first := -1
+	var next := -1
+	while limit < most and span_rows[limit] != 0:
+		var row := rows[limit]
+		if row >= 0:
+			if (next >= 0 and row != next) or controllers[limit].has_external_velocity():
+				break
+			if first < 0:
+				first = row
+			next = row + 1
+		elif row != NO_MOTOR or not span_rests or controllers[limit].state.batch_dirty:
+			break
 		limit += 1
-	limit = from + batch.ready_to(first, first + limit - from) - first
+	if first >= 0:
+		var ready := batch.ready_to(first, next)
+		if ready < next:
+			limit = from
+			while rows[limit] < ready:
+				limit += 1
 	if limit == from:
 		return from
 	var to: int = span.call(from, limit)  # perf-lint: allow dynamic_call one game hook per run of rows (level 71)
 	for i in range(from, to):
+		if rows[i] < 0:
+			continue
 		var controller := controllers[i]
 		controller.event_rows = events
 		controller.event_entity = i
