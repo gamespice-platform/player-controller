@@ -72,6 +72,7 @@ func _ready() -> void:
 			var refused := await _course(7, false)
 			_same(legacy, refused, "rows whose span is refused")
 			_check(refused["spanned"] == 0 and refused["posted"] == COURSE_TICKS, "a refused row reaches post every tick (%d)" % refused["posted"])
+			await _roster_courses(legacy)
 			GSFpsTickEvents.native_slots = false
 			var off := await _course(4, false)
 			GSFpsTickEvents.native_slots = true
@@ -89,6 +90,56 @@ func _ready() -> void:
 	print("%d passed, %d failed" % [_passed, _failed])
 	print("%d of %d sections ran to their last line" % [_completed, _entered])
 	get_tree().quit(1 if _failed > 0 or _completed != _entered else 0)
+
+
+## The batch's own loops (API 74) against the controllers' begin_tick and end_tick, and the nodes placed natively or in script.
+func _roster_courses(legacy: Dictionary) -> void:
+	var begins := ControllerBatch.roster_begins
+	var ends := ControllerBatch.roster_ends
+	_same(legacy, await _course(5, false), "filled rows in the roster loops")
+	_check(ControllerBatch.roster_begins - begins == COURSE_TICKS and ControllerBatch.roster_ends - ends == COURSE_TICKS,
+		"every tick start and end ran in the roster loops (%d, %d)" % [ControllerBatch.roster_begins - begins, ControllerBatch.roster_ends - ends])
+	if ClassDB.class_exists(ControllerBatch.PLACE_CLASS):
+		var rows := ControllerBatch.place_rows
+		var moved := ControllerBatch.place_moved
+		_same(legacy, await _course(6, false), "nodes placed by GSSimBodyPlace")
+		rows = ControllerBatch.place_rows - rows
+		moved = ControllerBatch.place_moved - moved
+		_check(rows > COURSE_TICKS / 2 and moved > 0 and moved <= rows, "most ticks placed the node natively (%d rows, %d moved)" % [rows, moved])
+	else:
+		print("  gs-sim has no GSSimBodyPlace: the native places are skipped")
+	var calls := ControllerBatch.place_calls
+	ControllerBatch.native_place = false
+	_same(legacy, await _course(6, false), "nodes placed in script")
+	ControllerBatch.native_place = true
+	_check(ControllerBatch.place_calls == calls, "native_place off makes no native call")
+	begins = ControllerBatch.roster_begins
+	ends = ControllerBatch.roster_ends
+	ControllerBatch.roster = false
+	_same(legacy, await _course(5, false), "filled rows with roster off")
+	_same(legacy, await _course(6, false), "span rows with roster off")
+	ControllerBatch.roster = true
+	_check(ControllerBatch.roster_begins == begins and ControllerBatch.roster_ends == ends, "roster off runs no roster loop")
+	_check(ControllerBatch.is_plain(GSFpsController), "a GSFpsController is plain")
+	for m in ControllerBatch.INLINED:
+		_check((GSFpsController as GDScript).get_script_method_list().any(func(d: Dictionary) -> bool: return d["name"] == m), "%s is a controller method" % m)
+	_check(ControllerBatch.is_plain(OtherController), "a subclass with other methods is plain")
+	_check(not ControllerBatch.is_plain(HookController), "a subclass with _on_post_simulate keeps its own tick")
+	_check(not ControllerBatch.is_plain(HookGrandchild), "and so does what extends it")
+
+
+class OtherController extends GSFpsController:
+	func _make_body() -> GSFpsBody:
+		return super()
+
+
+class HookController extends GSFpsController:
+	func _on_post_simulate(_tick: int, _delta: float) -> void:
+		pass
+
+
+class HookGrandchild extends HookController:
+	pass
 
 
 func _random_rows(native: bool) -> void:
@@ -218,7 +269,8 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 				_check(false, "no signal is emitted before the dispatch (tick %d)" % t)
 			_course_dispatch(how, t, calls, controller, events)
 		var s := controller.state
-		states.append_array(var_to_bytes([s.position, s.velocity, s.mode, s.crouch_fraction]))
+		states.append_array(var_to_bytes([s.position, s.velocity, s.mode, s.crouch_fraction, s.airborne_time,
+			(controller.get_parent() as Node3D).global_position]))
 	# What the course emitted, taken before the frame that frees the world (a LOCAL player may tick itself in it).
 	var course_side := side.duplicate()
 	world.queue_free()
