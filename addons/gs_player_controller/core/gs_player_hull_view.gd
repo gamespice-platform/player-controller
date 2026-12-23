@@ -16,6 +16,14 @@ const WARN_EVERY := 256
 ## Read-only "no samples for this id" default.
 const _NO_FEET := {}
 
+## gs-sim's class for the server's ring and its hull writes, one call a mover; the script below is its spec and runs without it.
+const NATIVE_CLASS := &"GSSimHullView"
+## A subclass that redefines one of these keeps the script path.
+const _HOOKS: PackedStringArray = ["around", "record", "ring_at", "ring_between", "ring_near", "feet_for", "_snap", "_miss", "_teleported"]
+
+## Off: new views stay in script.
+static var native_enabled := true
+
 ## The rewind this view feeds; [method around] runs through it. Its `feet_fn` and `snap_fn` are set to this view's.
 var rewind := GSPlayerHullRewind.new()
 
@@ -41,16 +49,71 @@ var client_fn: Callable = Callable()
 var counts: Dictionary = {"ring": 0, "interp": 0, "miss": 0, "teleport": 0, "none": 0}
 
 var _feet: Dictionary = {}
+var _native: RefCounted = null
+var _native_asked := false
+var _own_feet_fn: Callable = feet_for
+var _own_snap_fn: Callable = _snap
+var _grid_snap_fn: Callable = Callable()
 
 
 func _init() -> void:
-	rewind.feet_fn = feet_for
-	rewind.snap_fn = _snap
+	rewind.feet_fn = _own_feet_fn
+	rewind.snap_fn = _own_snap_fn
+
+
+## Tells gs-sim that the [member snap_fn] set now is the wire grid [param minimum]..[param maximum] in [param bits] bits per axis (gs-net's position range), so it snaps without calling it. Optional; replacing [member snap_fn] drops it.
+func set_wire_grid(minimum: float, maximum: float, bits: int) -> void:
+	_take_native()
+	if _native != null and _native.call(&"set_grid", minimum, maximum, bits):  # perf-lint: allow dynamic_call gs-sim class, reached by name
+		_grid_snap_fn = snap_fn
 
 
 ## Runs [param work] for [param mover]'s step at [param tick] with the other hulls where the mover's last command said they were drawn.
 func around(rules: GSPlayerBodyRules, mover: Variant, bodies: Dictionary, tick: int, work: Callable, mover_feet: Variant = null) -> Variant:
-	return rewind.around(rules, mover, bodies, tick, work, mover_feet)
+	if _native == null or not _native_rewinds() or rules == null or not rules.solid or not rules.unlag:
+		return rewind.around(rules, mover, bodies, tick, work, mover_feet)
+	_rewind_native(mover, bodies, tick, mover_feet)
+	var result: Variant = work.call()  # perf-lint: allow dynamic_call the caller's work, run inside the rewind
+	_native.call(&"restore")  # perf-lint: allow dynamic_call gs-sim class, reached by name
+	return result
+
+
+## Whether the rewind is still this view's own, unreplaced, so gs-sim may answer for it.
+func _native_rewinds() -> bool:
+	return is_server and rewind.get_script() == GSPlayerHullRewind and rewind.feet_fn == _own_feet_fn and rewind.snap_fn == _own_snap_fn
+
+
+## [method GSPlayerHullRewind.rewind] with [method feet_for]'s answers, in one call.
+func _rewind_native(mover: Variant, bodies: Dictionary, tick: int, mover_feet: Variant) -> void:  # perf-lint: allow untyped_array the game's own dictionary, keyed as it likes
+	if rewind.is_rewound():
+		var _undone := rewind.restore()
+	_native.call(&"restore")  # perf-lint: allow dynamic_call gs-sim class, reached by name
+	var sent: Variant = view_fn.call(mover) if view_fn.is_valid() else null  # perf-lint: allow dynamic_call injected view source
+	if not (sent is Array) or (sent as Array).size() < 4 or int(sent[0]) < 0:
+		counts["none"] += int(_native.call(&"others", mover, bodies))  # perf-lint: allow dynamic_call gs-sim class, reached by name
+		return
+	_check_grid()
+	var view := resolve(int(sent[0]), int(sent[1]), int(sent[2]), int(sent[3]), tick)
+	var tally: PackedInt64Array = _native.call(&"rewind", mover, bodies, view[0], view[1], view[2], teleport_cut, snap_fn, rewind.reach, mover_feet)  # perf-lint: allow dynamic_call gs-sim class, reached by name
+	rewind.moved_total += tally[0]
+	counts["ring"] += tally[1]
+	counts["teleport"] += tally[3]
+	for _i in tally[2]:
+		_miss()
+
+
+func _take_native() -> void:
+	if _native_asked:
+		return
+	_native_asked = true
+	if native_enabled and ClassDB.class_exists(NATIVE_CLASS) and not GSNativeHooks.overridden(self, GSPlayerHullView, _HOOKS, "hull view"):
+		_native = ClassDB.instantiate(NATIVE_CLASS) as RefCounted
+
+
+func _check_grid() -> void:
+	if _grid_snap_fn.is_valid() and _grid_snap_fn != snap_fn:
+		_grid_snap_fn = Callable()  # perf-lint: allow dynamic_call clears the callable, on a change only
+		_native.call(&"set_grid", 0.0, 0.0, 0)  # perf-lint: allow dynamic_call gs-sim class, reached by name
 
 
 # --- The server's ring -------------------------------------------------------
@@ -58,6 +121,11 @@ func around(rules: GSPlayerBodyRules, mover: Variant, bodies: Dictionary, tick: 
 ## Records every player's feet (snapped) at [param tick], after the tick's moves. [param positions] is `{key: Vector3}`. A player absent from it is forgotten.
 func record(tick: int, positions: Dictionary) -> void:
 	if capacity <= 0:
+		return
+	_take_native()
+	if _native != null:
+		_check_grid()
+		_native.call(&"record", tick, positions, capacity, snap_fn)  # perf-lint: allow dynamic_call gs-sim class, reached by name
 		return
 	for id: Variant in positions:
 		if not _feet.has(id):
@@ -74,6 +142,8 @@ func record(tick: int, positions: Dictionary) -> void:
 
 ## Feet of [param id] at exactly [param tick], or null.
 func ring_at(id: Variant, tick: int) -> Variant:
+	if _native != null:
+		return _native.call(&"ring_at", id, tick)  # perf-lint: allow dynamic_call gs-sim class, reached by name
 	var by_tick: Dictionary = _feet.get(id, _NO_FEET)
 	return by_tick.get(tick)
 
