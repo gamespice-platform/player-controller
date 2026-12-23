@@ -6,7 +6,7 @@ extends "res://examples/movement_selftest_net.gd"
 ##
 ## Most tests run on [GSFpsFlatBody] so a failure has one possible cause, the [GSFpsMotor]; [method _test_physics_body] covers the real implementation.
 
-const CHECKS := 547
+const CHECKS := 549
 
 ## Sections entered against sections that ran to their last line, and against this: a
 ## runtime error aborts a section silently. CHECKS is the other half (docs/testing.md).

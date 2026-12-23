@@ -28,7 +28,31 @@ func _test_wire_round_trip() -> void:
 	_check_near(decoded.pitch, 42.0, 0.5, "pitch survives quantisation")
 	_check( decoded.buttons == original.buttons, "buttons survive exactly, including the game's own bits" )
 	_check( GSFpsCommand.estimated_bits() < 64, "a command costs under 8 bytes", "%d bits" % GSFpsCommand.estimated_bits() )
+
+	var sent := RowWire.new()
+	original.write(sent)
+	var rows := GSFpsCommand.wire_layout(PackedFloat64Array([1, 0, 0, 0]))
+	# The two move floats are one VEC2_RANGE row.
+	_check( Array(rows) == [15.0] + sent.rows.slice(1, 4) + sent.rows.slice(8) + [1.0, 0.0, 0.0, 0.0]
+		and sent.rows.slice(0, 4) == sent.rows.slice(4, 8), "wire_layout is what write sends, then the game's rows", str(rows) )
+	var names := GSFpsCommand.wire_names("move", PackedStringArray(["aim"]))
+	_check( names == PackedStringArray(["move:move", "move:yaw", "move:pitch", "move:buttons", "aim"]) and names.size() * 4 == rows.size(),
+		"and wire_names has a property for each", str(names) )
 	_done()
+
+
+## Keeps the rows a command writes, as GSNetReader.Field numbers them.
+class RowWire extends RefCounted:
+	var rows: Array = []
+
+	func write_float_range(_v: float, lo: float, hi: float, bits: int) -> void:
+		rows.append_array([4.0, float(bits), lo, hi])
+
+	func write_angle(_degrees: float, bits: int) -> void:
+		rows.append_array([9.0, float(bits), 0.0, 0.0])
+
+	func write_uint(_v: int, bits: int) -> void:
+		rows.append_array([0.0, float(bits), 0.0, 0.0])
 
 
 func _test_net_sync_round_trip() -> void:
