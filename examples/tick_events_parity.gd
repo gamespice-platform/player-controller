@@ -113,6 +113,7 @@ func _roster_courses(legacy: Dictionary) -> void:
 	_same(legacy, await _course(6, false), "nodes placed in script")
 	ControllerBatch.native_place = true
 	_check(ControllerBatch.place_calls == calls, "native_place off makes no native call")
+	await _native_courses(legacy)
 	begins = ControllerBatch.roster_begins
 	ends = ControllerBatch.roster_ends
 	ControllerBatch.roster = false
@@ -200,9 +201,34 @@ func _random_rows(native: bool) -> void:
 	_check(events.native_table() == null, "use_native(null) goes back to the table's own")
 
 
+## Steady ticks started and ended by GameSpice Sim over its own rows (API 76), against the loops in script.
+func _native_courses(legacy: Dictionary) -> void:
+	ControllerBatch.native_roster = false
+	var begins := ControllerBatch.native_begins
+	var ends := ControllerBatch.native_ends
+	_same(legacy, await _course(8, false), "filled rows on a server batch with native_roster off")
+	_same(legacy, await _course(9, false), "filled span rows with native_roster off")
+	ControllerBatch.native_roster = true
+	_check(ControllerBatch.native_begins == begins and ControllerBatch.native_ends == ends, "native_roster off starts and ends no tick natively")
+	if not ClassDB.class_exists(ControllerBatch.ROSTER_CLASS):
+		print("  gs-sim has no GSSimRosterTick: the native tick starts and ends are skipped")
+		return
+	_same(legacy, await _course(8, false), "steady ticks started and ended by GSSimRosterTick")
+	begins = ControllerBatch.native_begins - begins
+	ends = ControllerBatch.native_ends - ends
+	_check(begins > 0 and ends > 0 and maxi(begins, ends) <= COURSE_TICKS, "it ran steady ticks (%d starts, %d ends of %d)" % [begins, ends, COURSE_TICKS])
+	ends = ControllerBatch.native_ends
+	var taken := await _course(9, false)
+	_same(legacy, taken, "a span's ticks ended by GSSimRosterTick")
+	ends = ControllerBatch.native_ends - ends
+	_check(int(taken["spanned"]) > COURSE_TICKS / 2 and ends > COURSE_TICKS, "it ended the span's ticks and the other walker's (%d of %d, %d in spans)" % [
+		ends, COURSE_TICKS * 2, taken["spanned"]])
+
+
 ## [param how]: 0 signals at once, 1 rows derived in script, 2 rows derived natively, 3 the batched call (rows derived
 ## natively when the library is there), 4 the batched call on a native server tick (GSSimServerTick's motor and derive).
 ## 6 is 4 with the controller as row 1 behind another walker in one GSSimHullWorld, marked for the span hooks, and 7 the same with every span refused.
+## 8 is 4 on filled rows (tick_filled), a left out row behind the controller, and 9 is 6 on filled rows.
 ## Without [param surfaced] the kerb has no surface, so the motor may run natively.
 func _course(how: int, surfaced: bool = true) -> Dictionary:
 	var world := _make_world()
@@ -223,12 +249,12 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 	calls.controllers[0] = controller
 	var motored := 0
 	var absent := 0
-	if how == 5:
+	if how == 5 or how == 8:
 		# A second row left out every tick (its delta below zero): it never begins a tick nor reaches the hooks.
 		calls.resize(2)
 		calls.controllers[1] = controller
 	var spanned := [0, 0]
-	var hulls: Object = _second_walker(how, world, calls, controller, spanned) if how >= 6 else null
+	var hulls: Object = _second_walker(how, world, calls, controller, spanned) if _in_pair(how) else null
 	var server: Object = null
 	if how == 4 or how >= 6:
 		server = ClassDB.instantiate(&"GSSimServerTick")
@@ -246,21 +272,11 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 		var side_before := side.size()
 		if t % 150 == 10:
 			var _added := controller.add_modifier(&"boost")
-		if how == 5:
-			controller.apply_command(_command(forward, 0.0, 0.0, buttons))
-			calls.deltas[0] = STEP
-			calls.deltas[1] = -1.0
-			var _started := batch.start(STEP)
-			motored += calls.tick_filled(batch, t, events, hooks[1], hooks[2])
-			absent += int(calls.rows[1] == ControllerBatch.ABSENT)
-		elif how >= 3:
+		if how >= 3:
 			cmd[0] = _command(forward, 0.0, 0.0, buttons)
-			if hulls != null:
-				hulls.call(&"begin", PackedInt64Array([0, 1]), _hull_rows(calls.controllers), Callable(), 1.0e9)
-			var _started := batch.start(STEP)
-			motored += calls.tick(batch, t, events, hooks[0], hooks[1], hooks[2])
-			if hulls != null:
-				hulls.call(&"end")
+			var walked := _course_batched(how, t, batch, calls, events, hooks, cmd[0], hulls)
+			motored += walked.x
+			absent += walked.y
 		else:
 			controller.apply_command(_command(forward, 0.0, 0.0, buttons))
 			controller.simulate_tick(t, STEP)
@@ -281,6 +297,35 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 		"slot_rows": counted[5], "slot_misses": counted[6]}
 
 
+## Tick [param t] of the batched modes with [param command]: the motored rows and whether the left out row was absent.
+func _course_batched(how: int, t: int, batch: GSFpsMotorBatch, calls: ControllerBatch, events: GSFpsTickEvents,
+		hooks: Array, command: GSFpsCommand, hulls: Object) -> Vector2i:
+	var filled := how == 5 or how >= 8
+	if hulls != null:
+		hulls.call(&"begin", PackedInt64Array([0, 1]), _hull_rows(calls.controllers), Callable(), 1.0e9)
+	if how == 9:
+		for row in range(2):
+			calls.deltas[row] = hooks[0].call(row)
+	elif filled:
+		calls.controllers[0].apply_command(command)
+		calls.deltas[0] = STEP
+		calls.deltas[1] = -1.0
+	var _started := batch.start(STEP)
+	var motored := 0
+	if filled:
+		motored = calls.tick_filled(batch, t, events, hooks[1], hooks[2])
+	else:
+		motored = calls.tick(batch, t, events, hooks[0], hooks[1], hooks[2])
+	if hulls != null:
+		hulls.call(&"end")
+	return Vector2i(motored, int(filled and how != 9 and calls.rows[1] == ControllerBatch.ABSENT))
+
+
+## Whether [param how] walks two controllers, the course's own as row 1.
+static func _in_pair(how: int) -> bool:
+	return how == 6 or how == 7 or how == 9
+
+
 ## The span modes' walk: another walker as row 0, [param controller] as row 1, the span hooks counting into [param spanned],
 ## and the hull world both gather from (returned).
 func _second_walker(how: int, world: Node3D, calls: ControllerBatch, controller: GSFpsController, spanned: Array) -> Object:
@@ -295,7 +340,7 @@ func _second_walker(how: int, world: Node3D, calls: ControllerBatch, controller:
 	calls.span = func(from: int, limit: int) -> int:
 		if from != 1 or limit != 2:
 			_check(false, "a span is offered the marked row alone (%d, %d)" % [from, limit])
-		return limit if how == 6 else from
+		return from if how == 7 else limit
 	calls.span_post = func(from: int, to: int) -> void: spanned[0] += to - from
 	# The hull world is told by the motor batch itself, which is what lets later rows' answers be in hand.
 	var hulls: Object = ClassDB.instantiate(&"GSSimHullWorld")
@@ -309,14 +354,14 @@ func _second_walker(how: int, world: Node3D, calls: ControllerBatch, controller:
 ## The batched call's hooks (pre, live, post) for the course; [param cmd] holds the tick's command.
 func _course_hooks(how: int, calls: ControllerBatch, controller: GSFpsController, cmd: Array[GSFpsCommand], spanned: Array) -> Array[Callable]:
 	var pre := func(row: int) -> float:
-		if how >= 6 and row == 0:
+		if _in_pair(how) and row == 0:
 			calls.controllers[0].apply_command(_command(cmd[0].move.y, 0.0, 0.0, 0))
 			return STEP
 		controller.apply_command(cmd[0])
 		return STEP
 	var live := func(_row: int) -> bool: return true
 	var post := func(row: int, _motor_row: int, _told: bool) -> void:
-		if how >= 6:
+		if _in_pair(how):
 			spanned[1] += row
 			if row == 0:
 				calls.span_rows[1] = 1

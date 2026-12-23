@@ -3,6 +3,7 @@ extends RefCounted
 
 ## The columns layout by path, not by its global name, so a run whose class cache predates it still parses.
 const _Cols := preload("../core/gs_fps_state_columns.gd")
+const _Statics := preload("gs_fps_motor_statics.gd")
 ## Several players' motor ticks in runs of one native call (GameSpice Sim's [code]GSSimMotorBatch[/code]), for a server's players' loop.
 ## The game first [method add]s every player in roster order (each motor runs the part of its tick no other player can change), then in the same order [method finish]es one, does its own work for that player and goes on. A run is the consecutive rows GameSpice Sim can tick; it is ticked when its first row is finished, each row seeing the earlier ones where they came to rest, as the players' ticks one after another do. A player that ends its tick elsewhere (a teleport, a death) takes the rows after it back ([method moved_after]); they run again. The answers are [method GSFpsMotor.simulate]'s to the bit.
 
@@ -13,6 +14,10 @@ const _OUT := 45
 const _SLOT := _OUT + _Cols.STRIDE
 ## Values [method post_row] writes per row (API 34).
 const POST := 7
+## Bits of [method roster_flags], [code]GSSimRosterTick.begin_rows[/code]'s (API 76).
+const ROSTER_OPENS_BODIES := 1
+const ROSTER_EVENTS := 2
+const ROSTER_BEFORE := 4
 ## Values per row beside the state's columns where the batch hands GameSpice Sim the columns themselves (API 37).
 const COLS_EXTRA := 27
 
@@ -182,21 +187,7 @@ func add(motor: GSFpsMotor, state: GSFpsState, command: GSFpsCommand, delta: flo
 	var row := _count
 	_count += 1
 	if _stage.size() < _count:
-		_motors.resize(_count)
-		_states.resize(_count)
-		_commands.resize(_count)
-		_bodies.resize(_count)
-		_tuns.resize(_count)
-		_stage.resize(_count)
-		_deltas.resize(_count)
-		_meta.resize(_count * _meta_len)
-		_in.resize(_count * _IN)
-		_cols.resize(_count)
-		_cols_new.resize(_count)
-		_slots.resize(_count)
-		_extra.resize(_count * COLS_EXTRA)
-		_sent_position.resize(_count)
-		_sent_velocity.resize(_count)
+		_grow(_count)
 	_motors[row] = motor
 	_states[row] = state
 	_commands[row] = command
@@ -238,6 +229,59 @@ func add(motor: GSFpsMotor, state: GSFpsState, command: GSFpsCommand, delta: flo
 		_sent_position[row] = Vector3(f[0], f[1], f[2])
 		_sent_velocity[row] = Vector3(f[3], f[4], f[5])
 	return row
+
+
+## Every per-row array at [param n] rows.
+func _grow(n: int) -> void:
+	_motors.resize(n)
+	_states.resize(n)
+	_commands.resize(n)
+	_bodies.resize(n)
+	_tuns.resize(n)
+	_stage.resize(n)
+	_deltas.resize(n)
+	_meta.resize(n * _meta_len)
+	_in.resize(n * _IN)
+	_cols.resize(n)
+	_cols_new.resize(n)
+	_slots.resize(n)
+	_extra.resize(n * COLS_EXTRA)
+	_sent_position.resize(n)
+	_sent_velocity.resize(n)
+
+
+## Makes room for [param n] more rows, for a caller that fills them itself (API 76).
+func reserve(n: int) -> void:
+	if _stage.size() < _count + n:
+		_grow(_count + n)
+
+
+## How GameSpice Sim may start and end this loop's steady rows itself (the ROSTER_ bits), -1 when it may not (API 76).
+func roster_flags() -> int:
+	if not (_use_steady and _use_finish and _meta_len == 4):
+		return -1
+	if _Statics.runs_after_wall_jump != 1 or not (_Statics.native_tick and _Statics.native_full):
+		return -1
+	return (ROSTER_OPENS_BODIES if opens_bodies else 0) | (ROSTER_EVENTS if native_events else 0) \
+		| (ROSTER_BEFORE if _before_ok and GSFpsTickEvents.native_slots else 0)
+
+
+## Whether row [param row]'s answer is in hand, running the native call for it when it waits unmoved; a row moved since
+## [method add] is [method finish]'s (API 76).
+func answered(row: int) -> bool:
+	if _stage[row] != GSFpsMotor.BATCH_READY:
+		return false
+	if row >= _out_to or row < _out_from:
+		var f := _states[row]._f
+		if Vector3(f[0], f[1], f[2]) != _sent_position[row] or Vector3(f[3], f[4], f[5]) != _sent_velocity[row]:
+			return false
+		_run(row)
+	return row < _out_to
+
+
+## [method finish]'s answer for a row GameSpice Sim ended (API 76).
+func told(row: int) -> bool:
+	return _meta[row * _meta_len] == 3
 
 
 ## Ends row [param row]'s motor tick. True when GameSpice Sim's hull world already holds where the player came to rest; on false
