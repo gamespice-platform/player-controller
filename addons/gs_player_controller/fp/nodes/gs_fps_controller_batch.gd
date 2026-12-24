@@ -64,6 +64,11 @@ static var roster_ends: int = 0
 ## Of [member roster_begins] and [member roster_ends], the ones GameSpice Sim ran ([member native_roster]).
 static var native_begins: int = 0
 static var native_ends: int = 0
+## Microseconds inside GameSpice Sim's begin and end calls, kept while [member native_timers] is on (a recording): a clock
+## around each call, which changes nothing about what runs where.
+static var native_begin_us: int = 0
+static var native_end_us: int = 0
+static var native_timers := false
 static var place_calls: int = 0
 static var place_rows: int = 0
 static var place_moved: int = 0
@@ -139,7 +144,7 @@ func tick(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, pre
 		push_error("GSFpsControllerBatch.tick: an event table is required; nothing ticked")
 		return 0
 	var n := controllers.size()
-	var flat := roster and not (GSFpsMotor.profile or GSFpsController.phase_timers)
+	var flat := roster and not GSFpsMotor.profile
 	for i in range(n):
 		rows[i] = ABSENT
 		var controller := controllers[i]
@@ -244,7 +249,7 @@ func tick_one(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents,
 ## [method tick_filled]'s first loop: [method GSFpsController.begin_tick] and [method GSFpsMotorBatch.add] of every row in order,
 ## the former written out for a plain controller.
 func _begin_filled(batch: GSFpsMotorBatch, tick_number: int) -> void:
-	var flat := roster and not (GSFpsMotor.profile or GSFpsController.phase_timers)
+	var flat := roster and not GSFpsMotor.profile
 	var flags := batch.roster_flags() if flat and native_roster and _roster_tick != null else -1
 	if flags >= 0:
 		batch.reserve(controllers.size())
@@ -253,10 +258,13 @@ func _begin_filled(batch: GSFpsMotorBatch, tick_number: int) -> void:
 		if i < taken:
 			continue
 		if flags >= 0:
+			var at_begin := Time.get_ticks_usec() if native_timers else 0
 			var begun: Vector2i = _roster_tick.call(&"begin_rows", self, batch, batch.native(), i, flags)  # perf-lint: allow dynamic_call one native call per run of steady players (level 76)
 			taken = begun.x
 			roster_begins += begun.y
 			native_begins += begun.y
+			if at_begin != 0:
+				native_begin_us += Time.get_ticks_usec() - at_begin
 			if taken > i:
 				continue
 		rows[i] = ABSENT
@@ -368,9 +376,12 @@ func _place_waiting(batch: GSFpsMotorBatch) -> void:
 ## takes them ([member native_roster]). Answers the row after them; [param from] when it took none, and nothing happened.
 func _end_native(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, from: int, to: int) -> int:
 	_place_waiting(batch)
+	var at_end := Time.get_ticks_usec() if native_timers else 0
 	var ended: Vector4i = _roster_tick.call(&"finish_rows", self, batch, events, tick_number, from, to)  # perf-lint: allow dynamic_call one native call per run of rows (level 76)
 	roster_ends += ended.y
 	native_ends += ended.y
+	if at_end != 0:
+		native_end_us += Time.get_ticks_usec() - at_end
 	place_calls += int(ended.z > 0)
 	place_rows += ended.z
 	place_moved += ended.w

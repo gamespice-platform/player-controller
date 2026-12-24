@@ -626,7 +626,7 @@ func end_tick(tick: int, delta: float) -> void:
 
 ## Per-phase microseconds of [method simulate_tick] outside the motor, filled only while [member GSFpsMotor.profile] is on: pre (copy, gates), consume+mask, motor, publish, report, signals+stats, post.
 static var phase_us := PackedInt64Array([0, 0, 0, 0, 0, 0, 0, 0])
-## Fills [member phase_us] without [member GSFpsMotor.profile], which also turns the native motor off: the phases of the path players really run.
+## Fills [member phase_us] without [member GSFpsMotor.profile], which also turns the native motor off: the phases of the rows the script loops take. The native ones stay native ([member GSFpsControllerBatch.native_timers]).
 static var phase_timers := false
 var _lap_ctrl_at: int = 0
 

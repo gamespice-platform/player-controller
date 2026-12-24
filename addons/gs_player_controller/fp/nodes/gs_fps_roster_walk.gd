@@ -51,7 +51,7 @@ func _init() -> void:
 ## [method GSFpsController.simulate_tick] of [param controller], its command applied. Answers whether it was walked.
 func tick(controller: GSFpsController, tick_number: int, delta: float) -> bool:
 	if (_busy or not enabled or not _available or delta <= 0.0 or not Batch.roster or GSFpsMotor.profile
-			or GSFpsController.phase_timers or controller.event_rows != null or not controller._started
+			or controller.event_rows != null or not controller._started
 			or controller.drive == GSFpsController.Drive.REMOTE or controller.motor.get_script() != GSFpsMotor):
 		return _own_tick(controller, tick_number, delta)
 	var id := controller.get_instance_id()
