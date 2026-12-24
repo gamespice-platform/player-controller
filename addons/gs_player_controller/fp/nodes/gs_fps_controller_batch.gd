@@ -23,6 +23,9 @@ extends RefCounted
 ## run of them instead of [code]live[/code] and [code]post[/code] per row. Without [member span] nothing changes. With
 ## [member span_rests] (API 73) a run also goes on through marked rows that have no motor tick.
 ##
+## A game with a native part of its own for the players that move hands the rows between those runs over too (API 81):
+## [member active] ends the controllers and does the game's work after them, player by player, in one native call.
+##
 ## A controller whose script overrides none of [constant INLINED] has its tick start ([method tick_filled]) and tick end run
 ## in this file's own loops, one script call for the whole run instead of a dozen per player, and the nodes of a run of rows
 ## are put in place by one native call (API 74, [member roster]). Any other controller, and every one while the phase timers
@@ -101,6 +104,10 @@ var span_rests := false
 ## [code](from: int, to: int) -> void[/code]: the game's part after the motor's answers and the controllers' tick ends of
 ## the rows [member span] took. It must not move or kill anybody either.
 var span_post := Callable()
+## [code](ticks: Object, events: GSFpsTickEvents, from: int) -> PackedInt64Array[/code] (API 81): the game's native call that
+## ends the controllers of rows [code]from[/code] and on and does its own work after each, in row order. The answer's words and
+## which rows are offered: docs/api-levels.md. Empty took none, and that row goes the ordinary way.
+var active := Callable()
 ## 1 for a row whose tick end the loops here may run, settled at its tick start.
 var _plain := PackedByteArray()
 var _place: Object = null
@@ -388,6 +395,23 @@ func _end_native(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEven
 	return ended.x
 
 
+## Offers the rows from [param from] on to [member active]. Answers its words; empty when it took nothing.
+func _run_active(batch: GSFpsMotorBatch, events: GSFpsTickEvents, from: int) -> PackedInt64Array:
+	_place_waiting(batch)
+	var at_end := Time.get_ticks_usec() if native_timers else 0
+	var said: PackedInt64Array = active.call(_roster_tick, events, from)  # perf-lint: allow dynamic_call one game hook per run of rows (level 81)
+	if said.size() < 5 or said[2] == 0:
+		return PackedInt64Array()
+	roster_ends += said[2]
+	native_ends += said[2]
+	if at_end != 0:
+		native_end_us += Time.get_ticks_usec() - at_end
+	place_calls += int(said[3] > 0)
+	place_rows += said[3]
+	place_moved += said[4]
+	return said
+
+
 ## Both calls' second loop: each prepared row's motor answer, its controller's tick end and the game's hooks, in order.
 func _finish_rows(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, live: Callable, post: Callable) -> int:
 	var n := controllers.size()
@@ -398,6 +422,7 @@ func _finish_rows(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEve
 	var spanned := 0
 	var slots := events.slots_ready()
 	var ends := slots and _ends_native(batch)
+	var actives := ends and active.is_valid()
 	for i in range(n):
 		if i < spanned:
 			continue
@@ -409,6 +434,20 @@ func _finish_rows(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEve
 			if spanned > i:
 				for k in range(i, spanned):
 					motored += int(rows[k] >= 0)
+				continue
+		if actives and row >= 0 and _plain[i] != 0 and batch.answered(row):
+			var said := _run_active(batch, events, i)
+			if not said.is_empty():
+				motored += said[2]
+				spanned = said[0]
+				if said[1] != 0:
+					# Its controller has ended; the game's part is the script's.
+					var waits := controllers[spanned]
+					waits.event_rows = events
+					waits.event_entity = spanned
+					post.call(spanned, rows[spanned], said[1] == 2)  # perf-lint: allow dynamic_call the game hook per row is the batch API (level 53)
+					waits.event_rows = null
+					spanned += 1
 				continue
 		if not bool(live.call(i)):  # perf-lint: allow dynamic_call the game hook per row is the batch API (level 53)
 			faults += 1
