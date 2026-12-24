@@ -145,6 +145,9 @@ func _walk_courses(legacy: Dictionary) -> void:
 	_check(ControllerBatch.is_hooked(WalkHookController), "a subclass that declares WALK_HOOKS is walked with its hooks")
 	_check(not ControllerBatch.is_hooked(HookController), "one that does not keeps its own tick")
 	_check(not ControllerBatch.is_hooked(WalkHookPublisher), "and so does one that overrides more than the hooks")
+	_check(RosterWalk.overrides_tick(OwnTickController) and RosterWalk.overrides_tick(OwnEdgesController)
+		and not RosterWalk.overrides_tick(GSFpsController) and not RosterWalk.overrides_tick(WalkHookController),
+		"one that overrides simulate_tick or an edge keeps its own tick")
 
 
 class WalkHookController extends GSFpsController:
@@ -156,6 +159,16 @@ class WalkHookController extends GSFpsController:
 
 class WalkHookPublisher extends WalkHookController:
 	func _publish() -> void:
+		super()
+
+
+class OwnTickController extends GSFpsController:
+	func simulate_tick(tick: int, delta: float) -> void:
+		super(tick, delta)
+
+
+class OwnEdgesController extends GSFpsController:
+	func _emit_late_edges() -> void:
 		super()
 
 

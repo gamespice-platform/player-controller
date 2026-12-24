@@ -9,8 +9,8 @@ extends RefCounted
 ##
 ## The ordinary [method GSFpsController.simulate_tick] runs instead, for that player or that tick, when
 ## [member enabled] is off, the library has no motor batch, the phase timers run, the game holds the controller's signals
-## itself ([member GSFpsController.event_rows]), a signal handler ticks a player from inside a tick, or the controller's
-## script overrides one of [constant Batch.INLINED]. A script that overrides only [code]_on_pre_simulate[/code] and
+## itself ([member GSFpsController.event_rows]), a signal handler ticks a player from inside a tick, the motor is of a script
+## that extends [GSFpsMotor], or the controller's script overrides one of [constant Batch.INLINED] or [constant STOOD_IN]. A script that overrides only [code]_on_pre_simulate[/code] and
 ## [code]_on_post_simulate[/code] may still be walked: see [constant Batch.WALK_HOOKS].
 ##
 ## The statistics and [member GSFpsState.airborne_time] are up to date before the edge signals here, after them in
@@ -21,6 +21,8 @@ extends RefCounted
 
 const Batch := preload("gs_fps_controller_batch.gd")
 const SERVER_CLASS := &"GSSimServerTick"
+## What [method tick] never calls, beyond [constant Batch.INLINED]: a script that overrides one of them keeps its own tick.
+const STOOD_IN: Array[StringName] = [&"simulate_tick", &"_emit_early_edges", &"_emit_late_edges"]
 
 ## Off: every tick is the controller's own [method GSFpsController.simulate_tick].
 static var enabled: bool = true
@@ -50,7 +52,7 @@ func _init() -> void:
 func tick(controller: GSFpsController, tick_number: int, delta: float) -> bool:
 	if (_busy or not enabled or not _available or delta <= 0.0 or not Batch.roster or GSFpsMotor.profile
 			or GSFpsController.phase_timers or controller.event_rows != null or not controller._started
-			or controller.drive == GSFpsController.Drive.REMOTE):
+			or controller.drive == GSFpsController.Drive.REMOTE or controller.motor.get_script() != GSFpsMotor):
 		return _own_tick(controller, tick_number, delta)
 	var id := controller.get_instance_id()
 	if not _lanes.has(id):
@@ -87,4 +89,16 @@ func _open(controller: GSFpsController, id: int) -> void:
 		if not is_instance_id_valid(old):
 			var _gone := _lanes.erase(old)
 	var lane := Batch.new()
-	_lanes[id] = lane if lane.open_lane(controller) else null
+	_lanes[id] = lane if not overrides_tick(controller.get_script()) and lane.open_lane(controller) else null
+
+
+## Whether [param script], or one it extends below [GSFpsController], overrides one of [constant STOOD_IN].
+static func overrides_tick(script: Script) -> bool:
+	return _definitions(script) != _definitions(GSFpsController)
+
+
+static func _definitions(script: Script) -> int:
+	var count := 0
+	for m in script.get_script_method_list():
+		count += int(STOOD_IN.has(StringName(m["name"])))
+	return count
