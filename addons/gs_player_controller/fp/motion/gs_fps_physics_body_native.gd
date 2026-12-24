@@ -102,6 +102,40 @@ func native_slide(
 	return r
 
 
+func native_slide_world(
+	from: Vector3, velocity: Vector3, motion: Vector3, height: float,
+	mode: int, flag: bool, tun: PackedFloat64Array
+) -> PackedFloat64Array:
+	if _hull_world == null or (_space == null and not revalidate()):
+		return PackedFloat64Array()
+	var nat := _nat()
+	if nat == null or not _slides_world(nat):
+		return PackedFloat64Array()
+	var t := GSFrameCost.now()
+	var before: int = nat.query_count() if t > 0 else 0
+	var r: PackedFloat64Array = nat.move_slide_world(from, velocity, motion, height, mode, flag, tun, collision_mask, pass_out_mask)
+	native_slides += int(not r.is_empty())
+	_charge_native(&"native_slide", t, before)
+	return r
+
+
+## 1 when the loaded library slides with the hull world's boxes ([code]move_slide_world[/code]), 0 when not, -1 unknown.
+static var _slide_known: int = -1
+
+
+## Hands [param nat] the hull world for a slide; false with a library that cannot slide with it.
+# hot-script: sends the hull world once per body; the slide is GSSimFpsBody.move_slide_world
+func _slides_world(nat: Object) -> bool:
+	if _slide_known < 0:
+		_slide_known = int(ClassDB.class_has_method(NATIVE_CLASS, &"move_slide_world"))
+	if _slide_known == 0:
+		return false
+	if not _hull_world_sent:
+		nat.set_hull_world(_hull_world, _hull_slot)
+		_hull_world_sent = true
+	return true
+
+
 ## Tick halves run natively ([method native_tick]), for a suite's check.
 static var native_ticks: int = 0
 

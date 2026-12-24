@@ -14,6 +14,9 @@ const SKIPS := 5
 const SCALED := 2
 const SCALE_FROM := 200
 const SCALE_TO := 900
+## Players a push volume moves after their tick, every tick, while [member _shoves] is on.
+const SHOVED: Array[int] = [0, 2, 3, 4, 7]
+var _shoves := false
 
 
 func _start(i: int) -> Vector3:
@@ -136,6 +139,10 @@ func _batch_replay(
 				alive[DIES] = false
 				world.set_alive(DIES, false)
 				changed = true
+			if _shoves and alive[i] and SHOVED.has(i):
+				_shove(motors[i], s, i, tick, step)
+				world.moved(i, s.position.x, s.position.y, s.position.z)
+				changed = true
 			if changed and batched:
 				batch.moved_after(rows[i])
 		world.end()
@@ -151,6 +158,45 @@ func _batch_replay(
 		cols_seen.append(whole)
 	return {"ticks": ticks, "cols": cols_seen, "fills": fills[0], "counters": _counters(motors), "wired": wired, "script_gathers": script_gathers[0],
 		"native_ticks": GSFpsPhysicsBody.native_ticks - before, "batch": batch, "posts": posts, "events": events, "blocks": motors[0].body.hull_blocks + motors[4].body.hull_blocks}
+
+## A push volume's slide after the player's tick (Fatal Contact's map mechanics), towards the crowd so it meets hulls.
+func _shove(motor: GSFpsMotor, s: GSFpsState, i: int, tick: int, step: float) -> void:
+	var own := s.velocity
+	var to := Vector3(sin(tick * 0.013), 0.0, 0.4 * float(i % 3) + cos(tick * 0.017)) - s.position
+	s.velocity = Vector3(to.x, 0.0, to.z).limit_length(1.0) * 5.0
+	motor.move_and_slide(s, step)
+	s.velocity = own
+
+
+## Players a game slides after their tick, every tick: the slide with the hull world's boxes
+## ([member GSFpsHullBody.slide_world], API 84) is the one with the boxes the game gathers, alone and while the batch
+## has run later players ahead, and a run after a take-back ends at the next such player.
+func _shove_check(hz: int, variant: int, streams: Array, label: String) -> void:
+	_shoves = true
+	GSFpsHullBody.slide_world = false
+	var gathered := _batch_replay(false, hz, variant, streams)
+	var gathered_batch := _batch_replay(true, hz, variant, streams)
+	GSFpsHullBody.slide_world = true
+	var alone := _batch_replay(false, hz, variant, streams)
+	var batched := _batch_replay(true, hz, variant, streams)
+	_shoves = false
+	for run: Array in [["gathered, batched", gathered_batch], ["the hull world's", alone], ["the hull world's, batched", batched]]:
+		var b: Dictionary = run[1]
+		var first := -1
+		for i in range(BATCH_TICKS):
+			if gathered["ticks"][i] != b["ticks"][i] or gathered["cols"][i] != b["cols"][i]:
+				first = i
+				break
+		_check(first < 0 and gathered["counters"] == b["counters"], label + ": slides after the tick, %s boxes: the same every tick%s%s" % [
+			run[0], "" if first < 0 else " (first differs at tick %d)" % first, _counter_diff(gathered["counters"], b["counters"])])
+	if ClassDB.class_has_method(&"GSSimFpsBody", &"move_slide_world"):
+		_check(alone["script_gathers"] < gathered["script_gathers"] and batched["script_gathers"] < gathered_batch["script_gathers"],
+			label + ": the hull world spared the slides their gathers (%d, %d gathered)" % [batched["script_gathers"], gathered_batch["script_gathers"]])
+	else:
+		print("  %s: the library has no move_slide_world; every slide gathered" % label)
+	var batch: GSFpsMotorBatch = batched["batch"]
+	print("  %s: %d rows in %d runs, %d retakes with %d players pushed a tick" % [label, batch.rows, batch.runs, batch.retakes, SHOVED.size()])
+
 
 ## The hull world's per-player rows for one tick: position, radius, height and the flags.
 func _hull_rows(tun: Object, states: Array[GSFpsState], alive: Array[bool]) -> PackedFloat64Array:
@@ -242,6 +288,7 @@ func _batch_runs() -> void:
 			_finish_check(a, _batch_replay(true, hz, variant, streams, true, true, true, -1, true, false), b, label)
 			_steady_check(a, _batch_replay(true, hz, variant, streams, true, true, true, -1, true, true, 0, false), b, label)
 			_body_check(a, _batch_replay(true, hz, variant, streams, true, true, true, -1, true, true, 0, true, false), b, label)
+			_shove_check(hz, variant, streams, label)
 			if hz == 66:
 				_scale_check(hz, variant, streams, label)
 			if variant == 0:

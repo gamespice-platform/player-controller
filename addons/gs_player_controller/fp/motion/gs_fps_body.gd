@@ -60,6 +60,15 @@ func native_slide(
 	return PackedFloat64Array()
 
 
+## [method native_slide] with the boxes GameSpice Sim's hull world has for this body's own turn ([method set_hull_world]), for a
+## slide a game runs after the motor (a push volume); empty when the world has no answer, and the caller gathers.
+func native_slide_world(
+	_from: Vector3, _velocity: Vector3, _motion: Vector3, _height: float,
+	_mode: int, _flag: bool, _tun: PackedFloat64Array
+) -> PackedFloat64Array:
+	return PackedFloat64Array()
+
+
 ## Half of a motor tick in one native call (see [member GSFpsMotor.native_tick]): [param phase] 0 is [code]GSSimFpsBody.motor_pre[/code], 1 [code]motor_post[/code], 2 the whole tick [code]motor_tick[/code]; their answer, or empty to run it in script. [param hulls_mode] 0 none, 1 [param hulls] as boxes, 2 the boxes the last call this tick sent, 3 the ones GameSpice Sim's hull world gathers ([method set_hull_world]; empty when it has no answer).
 func native_tick(
 	_phase: int, _state: PackedFloat64Array, _tun: PackedFloat64Array, _hulls_mode: int = 0, _hulls: Array = []
@@ -85,9 +94,14 @@ const TICK_METHODS: Array[StringName] = [&"begin_tick", &"end_tick", &"native_ba
 
 ## How many definitions of a tick's methods [param script] and what it extends have: one more for each override.
 static func _own_ticks(script: Script) -> int:
+	return _own_count(script, TICK_METHODS)
+
+
+# hot-script: once per wrapped body, the answer is kept
+static func _own_count(script: Script, methods: Array[StringName]) -> int:
 	var count := 0
 	for m in script.get_script_method_list():
-		count += int(TICK_METHODS.has(StringName(m["name"])))  # perf-lint: allow alloc once per wrapped body, the answer is kept
+		count += int(methods.has(StringName(m["name"])))  # perf-lint: allow alloc once per wrapped body, the answer is kept
 	return count
 
 

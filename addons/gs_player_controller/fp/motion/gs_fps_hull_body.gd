@@ -179,13 +179,43 @@ func native_slide(
 	if inner == null or has_hulls:
 		return PackedFloat64Array()
 	_sync()
-	var r := inner.native_slide(from, velocity, motion, height, mode, flag, tun, true, _hull_list())
+	var r: PackedFloat64Array
+	# Outside a tick (a push volume after it) nothing is gathered yet: the hull world knows who stands where.
+	if hull_world != null and not _in_tick and slide_world and _slides_stock():
+		r = inner.native_slide_world(from, velocity, motion, height, mode, flag, tun)
+	if r.is_empty():
+		r = inner.native_slide(from, velocity, motion, height, mode, flag, tun, true, _hull_list())
 	if r.size() >= 13:
 		_sent = _in_tick
 		world_touches += int(r[10])
 		hull_blocks += int(r[11])
 		hull_stops += int(r[12])
 	return r
+
+
+## Whether a slide outside a tick takes its boxes from [member hull_world] (a suite turns it off to compare).
+static var slide_world: bool = true
+const SLIDE_METHODS: Array[StringName] = [&"native_slide", &"_sync"]
+var _slides_for: GSFpsBody = null
+var _slides: bool = false
+
+
+## Whether [member inner] answers a slide with its stock method: a game's override wins.
+# hot-script: compares one reference; scripts are looked at once per wrapped body
+func _slides_stock() -> bool:
+	if _slides_for != inner:
+		_slides_for = inner
+		var stock := _stock_inner()
+		_slides = stock != null and _own_count(inner.get_script(), SLIDE_METHODS) == _own_count(stock, SLIDE_METHODS)
+	return _slides
+
+
+## The stock script [member inner] is or extends, or null.
+# hot-script: once per wrapped body, for _slides_stock
+func _stock_inner() -> Script:
+	if inner is GSFpsPhysicsBody:
+		return GSFpsPhysicsBody
+	return GSFpsFlatBody if inner is GSFpsFlatBody else null
 
 
 ## The inner body's native tick half with this tick's hulls; sent once a tick, then reused natively.
@@ -235,11 +265,7 @@ func native_batch_open(meta: PackedInt64Array, at: int) -> Object:
 
 ## Whether neither this body nor [member inner] overrides a method a tick opened by the batch leaves out: a game's override wins.
 func _stock_ticks() -> bool:
-	var stock: Script = null
-	if inner is GSFpsPhysicsBody:
-		stock = GSFpsPhysicsBody
-	elif inner is GSFpsFlatBody:
-		stock = GSFpsFlatBody
+	var stock := _stock_inner()
 	if stock == null:
 		return false
 	return _own_ticks(get_script()) == _own_ticks(GSFpsHullBody) and _own_ticks(inner.get_script()) == _own_ticks(stock)

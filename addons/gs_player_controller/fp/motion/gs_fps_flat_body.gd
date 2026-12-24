@@ -562,6 +562,24 @@ func native_slide(
 	return nat.move_slide(from, velocity, motion, height, mode, flag, tun, has_hulls, hulls, collision_mask, pass_out_mask)
 
 
+func native_slide_world(
+	from: Vector3, velocity: Vector3, motion: Vector3, height: float,
+	mode: int, flag: bool, tun: PackedFloat64Array
+) -> PackedFloat64Array:
+	if _slide_known < 0:
+		_slide_known = int(ClassDB.class_has_method(NATIVE_CLASS, &"move_slide_world"))
+	var nat := _nat() if _slide_known == 1 else null
+	if nat == null or not _send_hull_world(nat, 3):
+		return PackedFloat64Array()
+	var r: PackedFloat64Array = nat.move_slide_world(from, velocity, motion, height, mode, flag, tun, collision_mask, pass_out_mask)
+	native_ticks += int(not r.is_empty())
+	return r
+
+
+## 1 when the loaded library slides with the hull world's boxes, 0 when not, -1 unknown.
+static var _slide_known: int = -1
+
+
 func native_tick(
 	phase: int, state: PackedFloat64Array, tun: PackedFloat64Array, hulls_mode: int = 0, hulls: Array = []
 ) -> PackedFloat64Array:
