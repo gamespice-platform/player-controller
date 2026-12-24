@@ -262,6 +262,10 @@ func _batch_runs() -> void:
 			_check(a["blocks"] > 0, label + ": the players do walk into each other")
 			_check(batch.rows > BATCH_TICKS * 5 and batch.runs * 2 < batch.rows, label + ": most ticks ran in the batch, several a call")
 			_check(batch.stale > 0 and batch.retakes > batch.stale, label + ": the push, the teleport and the death took rows back")
+			var native := batch.native()
+			if native != null and native.has_method(&"reused_rows"):  # an older gs-sim ticks every row taken back again
+				var reused: int = native.call(&"reused_rows")
+				_check(reused > 0 and reused <= batch.retakes * (PLAYERS - 1), label + ": rows taken back that nothing changed for kept their answer (%d rows, %d retakes)" % [reused, batch.retakes])
 			var posts: Array = b["posts"]
 			_check(posts[1] == 0 and posts[0] > BATCH_TICKS, label + ": post_row is each row's state after its motor (%d from the batch's answer, %d differ)" % [posts[0], posts[1]])
 	_sections += 1
