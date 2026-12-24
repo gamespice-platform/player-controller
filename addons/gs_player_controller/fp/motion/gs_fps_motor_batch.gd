@@ -79,6 +79,9 @@ var steady: int = 0
 var opened: int = 0
 
 var _native: Object = null
+## Loops started, and for how many of them a player moved after its tick is expected to be moved again ([method _run]).
+var _loop: int = 0
+const _MOVED_LOOPS: int = 8
 ## Meta values per row: 4 where GameSpice Sim runs the rows' clocks too ([code]run_rows[/code]), else 3.
 var _meta_len: int = 3
 ## Whether the library has [code]run_cols[/code], and whether this loop uses it.
@@ -160,6 +163,7 @@ func native() -> Object:
 
 
 ## Starts a players' loop of ticks [param delta] long; false when GameSpice Sim has no batch (the game ticks each player itself).
+# hot-script: once a loop, readies GSSimMotorBatch
 func start(delta: float) -> bool:
 	if _native == null:
 		if delta <= 0.0 or not ClassDB.class_exists(NATIVE_CLASS):
@@ -177,6 +181,7 @@ func start(delta: float) -> bool:
 	_out_from = 0
 	_out_to = 0
 	_applied_row = -1
+	_loop += 1
 	_native.begin()
 	return true
 
@@ -393,7 +398,9 @@ func skip(row: int) -> void:
 
 ## The player of row [param row] ended its tick somewhere else than its motor left it, or died: the rows after it run again.
 ## The game tells the hull world where the player is now.
+# hot-script: notes one number and rolls the native rows back
 func moved_after(row: int) -> void:
+	_motors[row].batch_moved_loop = _loop
 	_take_back(row + 1)
 
 
@@ -516,12 +523,18 @@ func _slot_for(motor: GSFpsMotor, state: GSFpsState) -> int:
 	return motor.batch_slot
 
 
+# hot-script: picks how far one GSSimMotorBatch call goes; the ticks run there
 func _run(row: int) -> void:
 	var to := row
+	# The loop's first run takes every row it can (a game reads the answers ahead). After a take-back a run ends at the next
+	# player whose game keeps moving it (one riding a push volume): the rows after it would only be taken back again.
+	var again := _out_to > 0
 	while to < _count and _stage[to] == GSFpsMotor.BATCH_READY:
 		to += 1
 		# A body outside the hull world does not tell it where it came to rest: the game does, before the next row.
 		if _meta[(to - 1) * _meta_len] != 3:
+			break
+		if again and _loop - _motors[to - 1].batch_moved_loop <= _MOVED_LOOPS:
 			break
 	if _use_states:
 		for r in range(row, to):

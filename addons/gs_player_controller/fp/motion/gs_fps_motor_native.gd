@@ -559,6 +559,8 @@ var batch_slot_tun_rev: int = -1
 var batch_slot_tun_scale: float = 1.0
 ## Whether the slot's tunables were last sent with a custom mode's tail ([member batch_tun_custom]).
 var batch_slot_tun_custom := false
+## The batch's loop that last had this player moved after its tick ([method GSFpsMotorBatch.moved_after]).
+var batch_moved_loop: int = -1000
 var batch_slot_position := Vector3.ZERO
 var batch_slot_velocity := Vector3.ZERO
 ## API 69. The player's row in GameSpice Sim's resident state table (a [code]GSSimPlayerState[/code] slot), -1 for none.
