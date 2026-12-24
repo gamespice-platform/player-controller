@@ -7,6 +7,8 @@ extends RefCounted
 
 # No log channel: a pure function with counters.
 
+const _Ahead := preload("gs_fps_ahead.gd")
+
 ## What a simulated tick ended in, as [member oracle] and [member mechanics] report it.
 const EVENT_NONE := 0
 ## Arrived: inside what the caller's course counts as the goal.
@@ -28,6 +30,14 @@ var oracle: Callable = Callable()
 ## [member oracle]: whatever a game runs on a player beside the motor. [param start] is where the tick
 ## began. It may change the state; a non-zero answer ends the step.
 var mechanics: Callable = Callable()
+
+## Whether [method advance] may run ticks natively once [method set_ahead] was told the course. The operator switch.
+static var native_enabled: bool = true
+
+var _ahead: _Ahead = null
+## [member oracle] and [member mechanics] as [method set_ahead] was told them: a callable set later is a rule it does not know.
+var _told_oracle: Callable = Callable()
+var _told_mechanics: Callable = Callable()
 
 ## Motor ticks this simulator has run, and the microseconds they took: the compute cost.
 var steps: int = 0
@@ -74,6 +84,33 @@ func step(state: GSFpsState, command: GSFpsCommand) -> int:
 	if event == EVENT_NONE and oracle.is_valid():
 		event = int(oracle.call(state))  # perf-lint: allow dynamic_call the bot's injected oracle
 	return event
+
+
+## Says as data what [member oracle] and [member mechanics] answer as they are set now, so [method advance] can run them
+## in GameSpice Sim; the layouts are in docs/motor.md, "Simulating ahead". False keeps every tick in script.
+# hot-script: runs once per simulator
+func set_ahead(places: Array[PackedFloat64Array], course: Array[PackedFloat64Array]) -> bool:
+	_told_oracle = oracle
+	_told_mechanics = mechanics
+	_ahead = _Ahead.new()
+	if not _ahead.open(self, places, course):
+		_ahead = null
+	return _ahead != null
+
+
+## Up to [param ticks] ticks of [param state] in one native call, action [param first] (-1: none) for the first
+## [param held], then [param policy]'s; the same bits as [method step]. Empty: the next tick must be [method step]'s.
+# native-twin: GSSimAhead.run
+func advance(state: GSFpsState, policy: Object, ticks: int, first: int, held: int, reference: float,
+		want_path: bool = false) -> PackedFloat64Array:
+	if _ahead == null or not native_enabled or ticks < 1 or oracle != _told_oracle or mechanics != _told_mechanics:
+		return PackedFloat64Array()
+	var began := Time.get_ticks_usec()
+	var r := _ahead.run(self, state, policy, ticks, first, held, reference, want_path)
+	if not r.is_empty():
+		steps += int(r[1])
+		usec += Time.get_ticks_usec() - began
+	return r
 
 
 ## A command: the view at [param yaw] degrees, the stick at [param move] (x strafes right, y
