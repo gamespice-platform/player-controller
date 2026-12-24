@@ -256,7 +256,11 @@ func _native_courses(legacy: Dictionary) -> void:
 	if not ClassDB.class_exists(ControllerBatch.ROSTER_CLASS):
 		print("  gs-sim has no GSSimRosterTick: the native tick starts and ends are skipped")
 		return
-	_same(legacy, await _course(8, false), "steady ticks started and ended by GSSimRosterTick")
+	var steady := await _course(8, false)
+	_same(legacy, steady, "steady ticks started and ended by GSSimRosterTick")
+	# Held modifiers start natively from gs-sim API 72, the level that has the killcam rows too.
+	if ClassDB.class_exists(&"GSSimKillcamRows"):
+		_check(int(steady["extras"]) == 0, "no held modifier sent a start to the script (%d)" % steady["extras"])
 	begins = ControllerBatch.native_begins - begins
 	ends = ControllerBatch.native_ends - ends
 	_check(begins > 0 and ends > 0 and maxi(begins, ends) <= COURSE_TICKS, "it ran steady ticks (%d starts, %d ends of %d)" % [begins, ends, COURSE_TICKS])
@@ -316,6 +320,11 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 		var side_before := side.size()
 		if t % 150 == 10:
 			var _added := controller.add_modifier(&"boost")
+		# A round-start freeze over the end of a boost, off again without an expiry.
+		if t % 200 == 15:
+			var _froze := controller.add_modifier(&"hold")
+		elif t % 200 == 55:
+			var _freed := controller.remove_modifier(&"hold")
 		if how == 10:
 			controller.apply_command(_command(forward, 0.0, 0.0, buttons))
 			var _walked := walk.tick(controller, t, STEP)
@@ -341,7 +350,7 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 	var counted: PackedInt64Array = server.call(&"counters") if server != null else PackedInt64Array([0, 0, 0, 0, 0, 0, 0])
 	return {"edges": edges, "side": course_side, "seen": seen, "states": states, "native": events.native_runs, "motored": motored, "absent": absent,
 		"spanned": spanned[0], "posted": spanned[1],
-		"slot_rows": counted[5], "slot_misses": counted[6]}
+		"slot_rows": counted[5], "slot_misses": counted[6], "extras": ControllerBatch.refusals().get("extras", 0)}
 
 
 ## Tick [param t] of the batched modes with [param command]: the motored rows and whether the left out row was absent.
@@ -464,6 +473,13 @@ func _rig_course_player(controller: GSFpsController, kerb_id: int, surfaced: boo
 	boost.max_speed_scale = 1.5
 	boost.duration_sec = 0.25
 	controller.motor.register_modifier(boost)
+	var hold := GSFpsModifier.make(&"hold")
+	hold.max_speed_scale = 0.0
+	hold.gravity_scale = 0.0
+	hold.deny_move = true
+	hold.deny_jump = true
+	hold.deny_crouch = true
+	controller.motor.register_modifier(hold)
 
 
 func _listen_course(controller: GSFpsController, edges: Array, side: Array, seen: Dictionary) -> void:

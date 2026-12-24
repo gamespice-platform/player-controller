@@ -25,9 +25,19 @@ func _consts_values(c: PackedFloat64Array) -> PackedFloat64Array:
 	])
 
 
+## Whether a modifier [param state] holds forces or grants noclip, whose tick start is [method batch_prepare]'s.
+# native-twin: GSSimRosterTick.begin_rows
+func _touches_noclip(state: GSFpsState) -> bool:
+	for entry: Vector2i in state.modifiers:
+		var definition := modifier_at(entry.x)
+		if definition != null and (definition.forces_noclip or definition.grants_noclip):
+			return true
+	return false
+
+
 ## [method batch_prepare] in one piece for a player whose resident row (API 49) already holds all but this tick's command:
-## a plain walker with the body, tunables and effects the row was last sent with; a changed button, load or surface only makes
-## the speed and the kept values again. The row is then
+## a plain walker with the body and tunables the row was last sent with; a changed button, load, surface or held modifier only
+## makes the speed and the kept values again. The row is then
 ## [constant BATCH_READY]; false, with nothing changed that [method batch_prepare] does not do again, for every other
 ## tick. [method batch_prepare] is the specification: a change there belongs here too.
 func batch_steady(
@@ -36,9 +46,9 @@ func batch_steady(
 ) -> bool:
 	var t := tunables
 	if (
-		batch_slot < 0 or state.batch_dirty or not _effects_clean or batch_slot_owner != owner or batch_slot_state != state
+		batch_slot < 0 or state.batch_dirty or batch_slot_owner != owner or batch_slot_state != state
 		or batch_slot_tun_for != t or _fill_for != t or batch_slot_tun_custom or surfaces != null or not perf_caches
-		or profile or t.stamina_enabled or not _consts_native or not state.modifiers.is_empty()
+		or profile or t.stamina_enabled or not _consts_native
 	):
 		return false
 	var rev := t.revision
@@ -48,6 +58,9 @@ func batch_steady(
 		or _fill_clean.is_empty()
 		or _Statics.runs_after_wall_jump != 1 or not _Statics.native_tick or not _Statics.native_full
 	):
+		return false
+	var held := not _effects_clean or not state.modifiers.is_empty()
+	if held and _touches_noclip(state):
 		return false
 	var f := state._f
 	var mode := int(f[_Cols.MODE])
@@ -89,8 +102,6 @@ func batch_steady(
 		_fill_buttons = filled
 		_fill_load = load_fraction
 		_fill_scale = scale
-	if not _consts_kept(_fill_clean):
-		_consts_keep(_fill_clean, _consts_values(_fill_clean))
 	batch_states = true
 	batch_crouch = true
 	batch_fill = true
@@ -102,6 +113,16 @@ func batch_steady(
 	batch_clocks = 3 if grounded else 1
 	var yaw := command.yaw
 	state.begin_plain_tick(yaw, clampf(command.pitch, t.pitch_min, t.pitch_max), grounded, sprint)
+	# After the sprint and the tick number, as _simulate_head has them: a tick's sprint goes by the last tick's effects.
+	var c := _fill_clean
+	if held:
+		_expire_modifiers(state)
+		_rebuild_effects(state)
+		if not _effects_clean:
+			_fill_values_into(_fill_dirty)
+			c = _fill_dirty
+	if not _consts_kept(c):
+		_consts_keep(c, _consts_values(c))
 	meta[at + 3] = batch_clocks
 	var o := row * GSFpsMotorBatch.COLS_EXTRA
 	extra[o] = 0.0
