@@ -14,8 +14,20 @@ func _wants_sprint(command: GSFpsCommand) -> bool:
 	)
 
 
+## Values 23..38 of a row, as [method _fill_full_extra] writes them.
+# native-twin: GSSimRosterTick.begin_rows
+func _consts_values(c: PackedFloat64Array) -> PackedFloat64Array:
+	var s := _surface
+	var push := s.push
+	return PackedFloat64Array([  # perf-lint: allow alloc only when the kept values change
+		c[0], c[1], c[2] * s.jump_scale * c[1], _fill_speed, c[3], s.max_speed_scale, s.friction_scale, c[4],
+		s.accelerate_scale, c[5], c[6], push.x, push.y, push.z, c[7], c[8],
+	])
+
+
 ## [method batch_prepare] in one piece for a player whose resident row (API 49) already holds all but this tick's command:
-## a plain walker with the body, tunables, effects, speed and surface the row was last sent with. The row is then
+## a plain walker with the body, tunables and effects the row was last sent with; a changed button, load or surface only makes
+## the speed and the kept values again. The row is then
 ## [constant BATCH_READY]; false, with nothing changed that [method batch_prepare] does not do again, for every other
 ## tick. [method batch_prepare] is the specification: a change there belongs here too.
 func batch_steady(
@@ -32,8 +44,8 @@ func batch_steady(
 	var rev := t.revision
 	var scale := max_speed_scale
 	if (
-		rev != batch_slot_tun_rev or rev != _fill_rev or scale != batch_slot_tun_scale or scale != _fill_scale
-		or load_fraction != _fill_load or _fill_clean.is_empty() or not _consts_kept(_fill_clean)
+		rev != batch_slot_tun_rev or rev != _fill_rev or scale != batch_slot_tun_scale
+		or _fill_clean.is_empty()
 		or _Statics.runs_after_wall_jump != 1 or not _Statics.native_tick or not _Statics.native_full
 	):
 		return false
@@ -47,8 +59,7 @@ func batch_steady(
 	var move := command.move
 	var sprint := (buttons & GSFpsCommand.BUTTON_SPRINT) != 0 and _wants_sprint(command)
 	if (
-		(buttons if sprint else buttons & ~GSFpsCommand.BUTTON_SPRINT) != _fill_buttons
-		or ((buttons & ~previous) & GSFpsCommand.BUTTON_NOCLIP) != 0 and t.can_noclip
+		((buttons & ~previous) & GSFpsCommand.BUTTON_NOCLIP) != 0 and t.can_noclip
 		or Vector3(f[0], f[1], f[2]) != batch_slot_position or Vector3(f[3], f[4], f[5]) != batch_slot_velocity
 	):
 		return false
@@ -72,6 +83,14 @@ func batch_steady(
 		bits |= 1
 	if batch_events_allowed and GSFpsMotorBatch.native_events:
 		bits |= ROW_EVENTS
+	var filled := buttons if sprint else buttons & ~GSFpsCommand.BUTTON_SPRINT
+	if filled != _fill_buttons or load_fraction != _fill_load or scale != _fill_scale:
+		_fill_speed = t.speed_for(filled, load_fraction, scale)
+		_fill_buttons = filled
+		_fill_load = load_fraction
+		_fill_scale = scale
+	if not _consts_kept(_fill_clean):
+		_consts_keep(_fill_clean, _consts_values(_fill_clean))
 	batch_states = true
 	batch_crouch = true
 	batch_fill = true
