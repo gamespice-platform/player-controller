@@ -54,6 +54,9 @@ var _native_asked := false
 var _own_feet_fn: Callable = feet_for
 var _own_snap_fn: Callable = _snap
 var _grid_snap_fn: Callable = Callable()
+enum _Open { NOTHING, NATIVE, SCRIPT }
+## What [method end_view] has to put back.
+var _opened := _Open.NOTHING
 
 
 func _init() -> void:
@@ -76,6 +79,32 @@ func around(rules: GSPlayerBodyRules, mover: Variant, bodies: Dictionary, tick: 
 	var result: Variant = work.call()  # perf-lint: allow dynamic_call the caller's work, run inside the rewind
 	_native.call(&"restore")  # perf-lint: allow dynamic_call gs-sim class, reached by name
 	return result
+
+
+## [method around] without a Callable a mover (API 79): stands the hulls back, the caller runs its work and calls
+## [method end_view]. False, and nothing is moved, when this view or its [member rewind] is a subclass: call [method around].
+func begin_view(rules: GSPlayerBodyRules, mover: Variant, bodies: Dictionary, tick: int, mover_feet: Variant = null) -> bool:  # perf-lint: allow untyped_array the game's own dictionary, keyed as it likes
+	if get_script() != GSPlayerHullView or rewind.get_script() != GSPlayerHullRewind:
+		return false
+	_opened = _Open.NOTHING
+	if rules == null or not rules.solid or not rules.unlag:
+		return true
+	if _native != null and _native_rewinds():
+		_rewind_native(mover, bodies, tick, mover_feet)
+		_opened = _Open.NATIVE
+	else:
+		var _n := rewind.rewind(mover, bodies, tick, mover_feet)
+		_opened = _Open.SCRIPT
+	return true
+
+
+## Puts back what [method begin_view] moved.
+func end_view() -> void:
+	if _opened == _Open.NATIVE:
+		_native.call(&"restore")  # perf-lint: allow dynamic_call gs-sim class, reached by name
+	elif _opened == _Open.SCRIPT:
+		var _back := rewind.restore()
+	_opened = _Open.NOTHING
 
 
 ## Whether the rewind is still this view's own, unreplaced, so gs-sim may answer for it.

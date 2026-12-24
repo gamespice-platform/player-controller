@@ -41,6 +41,12 @@ const SPAN_ROWS := 16
 const INLINED: Array[StringName] = [&"begin_tick", &"end_tick", &"_on_pre_simulate", &"_on_post_simulate", &"_accept_command",
 	&"_gate_abilities", &"_consume_external_velocity", &"_repeat_command", &"_publish", &"_apply_collider", &"_report_changes",
 	&"_record_event_row", &"has_external_velocity"]
+## The two of [constant INLINED] a roster walk can call itself.
+const HOOKS: Array[StringName] = [&"_on_pre_simulate", &"_on_post_simulate"]
+## A controller script that overrides only [constant HOOKS] and declares [code]const WALK_HOOKS := true[/code] may be
+## walked with them ([code]fp/nodes/gs_fps_roster_walk.gd[/code], API 79). It promises, for what extends it too, that its
+## [code]_on_pre_simulate[/code] changes the world only (it poses a platform), never the state, the motor or the command.
+const WALK_HOOKS := &"WALK_HOOKS"
 const PLACE_CLASS := &"GSSimBodyPlace"
 const ROSTER_CLASS := &"GSSimRosterTick"
 const _Cols := preload("../core/gs_fps_state_columns.gd")
@@ -63,6 +69,8 @@ static var place_rows: int = 0
 static var place_moved: int = 0
 ## Script instance id -> whether it overrides none of [constant INLINED].
 static var _plain_scripts: Dictionary[int, bool] = {}
+## Script instance id -> whether a walk may call its hooks ([method is_hooked]).
+static var _hooked_scripts: Dictionary[int, bool] = {}
 
 ## The game fills these, one per row in roster order, before [method tick] (a null entry is a row left out). Resized by
 ## [method resize], never per tick.
@@ -95,6 +103,8 @@ var _place_nodes: Array = []  # perf-lint: allow untyped_array passed to a Rust 
 var _place_slots := PackedInt64Array()
 var _placing: int = 0
 var _roster_tick: Object = null
+## Set by [method open_lane]: the caller runs the controller's [constant HOOKS], so they do not count as overrides here.
+var hooked: bool = false
 
 
 func _init() -> void:
@@ -166,12 +176,69 @@ static func is_plain(script: Script) -> bool:
 	return _plain_scripts[id]
 
 
-## How many definitions of [constant INLINED] are in [param script] and what it extends: one more for each override.
-static func _own_count(script: Script) -> int:
+## Whether [param script] overrides none of [constant INLINED] but [constant HOOKS], and declares [constant WALK_HOOKS].
+static func is_hooked(script: Script) -> bool:
+	var id := script.get_instance_id()
+	if not _hooked_scripts.has(id):
+		var told := false
+		var at := script
+		while at != null and not told:
+			told = at.get_script_constant_map().get(WALK_HOOKS, false) == true  # perf-lint: allow alloc once per script, the answer is kept
+			at = at.get_base_script()
+		_hooked_scripts[id] = told and _own_count(script, HOOKS) == _own_count(GSFpsController, HOOKS)
+	return _hooked_scripts[id]
+
+
+static func _is_plain_or_hooked(script: Script) -> bool:
+	return is_plain(script) or is_hooked(script)
+
+
+## How many definitions of [constant INLINED] without [param but] are in [param script] and what it extends: one more for each override.
+static func _own_count(script: Script, but: Array[StringName] = []) -> int:
 	var count := 0
 	for m in script.get_script_method_list():
-		count += int(INLINED.has(StringName(m["name"])))  # perf-lint: allow alloc once per script, the answer is kept
+		var name := StringName(m["name"])  # perf-lint: allow alloc once per script, the answer is kept
+		count += int(INLINED.has(name) and not but.has(name))
 	return count
+
+
+## Makes this batch the lane of [param controller] alone, for [method tick_one] (API 79). False, and nothing is set, when its
+## script overrides a method the loops here stand in for.
+func open_lane(controller: GSFpsController) -> bool:
+	var script: Script = controller.get_script()
+	var plain := is_plain(script)
+	if not plain and not is_hooked(script):
+		return false
+	hooked = not plain
+	resize(1)
+	controllers[0] = controller
+	if hooked and _roster_tick != null:
+		_roster_tick.call(&"setup", _is_plain_or_hooked, GSFpsMotor, GSFpsState, GSFpsMotor.BATCH_READY)  # perf-lint: allow dynamic_call gs-sim class, reached by name; once per lane
+	return true
+
+
+## One tick of the lane's controller ([method open_lane]), [param batch] started and [member roster] on. Its signals wait in
+## [param events] as entity 0; the caller derives and dispatches them, and runs the hooks of a [member hooked] lane.
+## False when the controller does not tick.
+func tick_one(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, delta: float) -> bool:
+	deltas[0] = delta
+	_begin_filled(batch, tick_number)
+	var row := rows[0]
+	if row < 0:
+		return false
+	var controller := controllers[0]
+	controller.event_rows = events
+	controller.event_entity = 0
+	var slots := events.slots_ready()
+	if not (slots and _plain[0] != 0 and _ends_native(batch) and batch.answered(row)
+			and _end_native(batch, tick_number, events, 0, 1) > 0):
+		var _told := batch.finish(row)
+		if _plain[0] != 0:
+			_end_plain(controller, tick_number, delta, events, slots, false)
+		else:
+			controller.end_tick(tick_number, delta)
+	controller.event_rows = null
+	return true
 
 
 ## [method tick_filled]'s first loop: [method GSFpsController.begin_tick] and [method GSFpsMotorBatch.add] of every row in order,
@@ -199,7 +266,7 @@ func _begin_filled(batch: GSFpsMotorBatch, tick_number: int) -> void:
 			continue
 		rows[i] = NO_MOTOR
 		var script: Script = c.get_script()
-		var plain := flat and is_plain(script)
+		var plain := flat and (is_plain(script) or (hooked and is_hooked(script)))
 		_plain[i] = int(plain)
 		if d == 0.0:
 			continue
@@ -233,7 +300,7 @@ func _begin_filled(batch: GSFpsMotorBatch, tick_number: int) -> void:
 		c._before_launches = motor.launches
 		c._before_dashes = motor.dashes
 		c._before_wall_jumps = motor.wall_jumps
-		motor.batch_events_begin(script, c._external_velocity)
+		motor.batch_events_begin(GSFpsController if hooked else script, c._external_velocity)
 		if c._external_velocity != Vector3.ZERO:
 			c._consume_external_velocity(state, c._replaying)
 		var body := c.body

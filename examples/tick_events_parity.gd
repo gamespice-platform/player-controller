@@ -12,6 +12,7 @@ extends "res://examples/fps_controller_selftest_base.gd"
 const ROWS := 6000
 const COURSE_TICKS := 720
 const ControllerBatch := preload("res://addons/gs_player_controller/fp/nodes/gs_fps_controller_batch.gd")
+const RosterWalk := preload("res://addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd")
 const EDGES: Array[StringName] = [&"mode_changed", &"landed", &"jumped", &"stepped_up", &"crouch_changed",
 	&"slide_changed", &"launched", &"dashed", &"wall_jumped", &"wall_run_changed", &"view_turned"]
 ## The signals [method GSFpsController.end_tick] holds with a table (API 54) and [method GSFpsController.dispatch_row]
@@ -114,6 +115,7 @@ func _roster_courses(legacy: Dictionary) -> void:
 	ControllerBatch.native_place = true
 	_check(ControllerBatch.place_calls == calls, "native_place off makes no native call")
 	await _native_courses(legacy)
+	await _walk_courses(legacy)
 	begins = ControllerBatch.roster_begins
 	ends = ControllerBatch.roster_ends
 	ControllerBatch.roster = false
@@ -127,6 +129,34 @@ func _roster_courses(legacy: Dictionary) -> void:
 	_check(ControllerBatch.is_plain(OtherController), "a subclass with other methods is plain")
 	_check(not ControllerBatch.is_plain(HookController), "a subclass with _on_post_simulate keeps its own tick")
 	_check(not ControllerBatch.is_plain(HookGrandchild), "and so does what extends it")
+
+
+## The roster walk (API 79): one player's tick a call, its signals out before the call returns.
+func _walk_courses(legacy: Dictionary) -> void:
+	var walked := RosterWalk.walked
+	var own := RosterWalk.own_ticks
+	_same(legacy, await _course(10, false), "the roster walk")
+	_check(RosterWalk.walked - walked == COURSE_TICKS and RosterWalk.own_ticks == own, "every tick was walked (%d)" % (RosterWalk.walked - walked))
+	walked = RosterWalk.walked
+	RosterWalk.enabled = false
+	_same(legacy, await _course(10, false), "the roster walk switched off")
+	RosterWalk.enabled = true
+	_check(RosterWalk.walked == walked, "switched off it walks nothing")
+	_check(ControllerBatch.is_hooked(WalkHookController), "a subclass that declares WALK_HOOKS is walked with its hooks")
+	_check(not ControllerBatch.is_hooked(HookController), "one that does not keeps its own tick")
+	_check(not ControllerBatch.is_hooked(WalkHookPublisher), "and so does one that overrides more than the hooks")
+
+
+class WalkHookController extends GSFpsController:
+	const WALK_HOOKS := true
+
+	func _on_post_simulate(_tick: int, _delta: float) -> void:
+		pass
+
+
+class WalkHookPublisher extends WalkHookController:
+	func _publish() -> void:
+		super()
 
 
 class OtherController extends GSFpsController:
@@ -256,7 +286,8 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 	var spanned := [0, 0]
 	var hulls: Object = _second_walker(how, world, calls, controller, spanned) if _in_pair(how) else null
 	var server: Object = null
-	if how == 4 or how >= 6:
+	var walk := RosterWalk.new()
+	if how == 4 or (how >= 6 and how != 10):
 		server = ClassDB.instantiate(&"GSSimServerTick")
 		_check(batch.use_native(server.call(&"motor")) and events.use_native(server), "the course runs on a GSSimServerTick")
 	var cmd: Array[GSFpsCommand] = [null]
@@ -264,7 +295,7 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 	for t in range(COURSE_TICKS):
 		var buttons := _course_buttons(t)
 		var forward := 1.0 if (t / 240) % 2 == 0 else -1.0
-		if how > 0:
+		if how > 0 and how != 10:
 			events.clear()
 			controller.event_rows = events
 			controller.event_entity = 7
@@ -272,7 +303,10 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 		var side_before := side.size()
 		if t % 150 == 10:
 			var _added := controller.add_modifier(&"boost")
-		if how >= 3:
+		if how == 10:
+			controller.apply_command(_command(forward, 0.0, 0.0, buttons))
+			var _walked := walk.tick(controller, t, STEP)
+		elif how >= 3:
 			cmd[0] = _command(forward, 0.0, 0.0, buttons)
 			var walked := _course_batched(how, t, batch, calls, events, hooks, cmd[0], hulls)
 			motored += walked.x
@@ -280,7 +314,7 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 		else:
 			controller.apply_command(_command(forward, 0.0, 0.0, buttons))
 			controller.simulate_tick(t, STEP)
-		if how > 0:
+		if how > 0 and how != 10:
 			if edges.size() != before or side.size() != side_before:
 				_check(false, "no signal is emitted before the dispatch (tick %d)" % t)
 			_course_dispatch(how, t, calls, controller, events)

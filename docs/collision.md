@@ -107,3 +107,5 @@ Set `is_server` and `capacity` (`max_rewind_sec * tick_rate` plus a few ticks). 
 Answers that cannot be given (no view, a tick the ring dropped, a teleport over `teleport_cut` inside the pair) return null, which leaves that hull where it stands; `counts` tallies each kind and a miss warns every 256th time. Tested in `movement_selftest` ("hull view").
 
 With gs-sim's library loaded, a server's ring and hull writes run in `GSSimHullView`, one call per mover with the same answers. `set_wire_grid(minimum, maximum, bits)` after setting `snap_fn` also spares the call of `snap_fn` per hull. While `work` runs, `rewind.is_rewound()` is false: the native side holds the hulls. A subclass that overrides the view's methods, or a game that replaces `rewind` or its callables, runs in script.
+
+A loop that would bind a Callable per mover calls `view.begin_view(rules, mover, bodies, tick)`, its work and `view.end_view()` instead (API 79); when `begin_view` answers false (a subclass) it calls `around`.
