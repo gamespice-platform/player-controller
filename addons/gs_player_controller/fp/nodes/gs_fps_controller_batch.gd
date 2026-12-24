@@ -72,6 +72,8 @@ static var native_ends: int = 0
 static var native_begin_us: int = 0
 static var native_end_us: int = 0
 static var native_timers := false
+## Every batch's GameSpice Sim roster tick, for [method refusals].
+static var _roster_ticks: Array[WeakRef] = []
 static var place_calls: int = 0
 static var place_rows: int = 0
 static var place_moved: int = 0
@@ -125,8 +127,26 @@ func _init() -> void:
 	if ClassDB.class_exists(ROSTER_CLASS) and ClassDB.class_has_method(ROSTER_CLASS, &"finish_rows"):
 		_roster_tick = ClassDB.instantiate(ROSTER_CLASS)
 		_roster_tick.call(&"setup", is_plain, GSFpsMotor, GSFpsState, GSFpsMotor.BATCH_READY)
+		_roster_ticks.append(weakref(_roster_tick))
 	_place_nodes.resize(SPAN_ROWS)
 	var _s := _place_slots.resize(SPAN_ROWS)
+
+
+## Reason -> how many tick starts GameSpice Sim left to the script for it, over the batches alive now (API 82). Empty with a
+## library that does not count them. For a report: it walks every batch.
+# hot-script: a report's read, never in a tick
+static func refusals() -> Dictionary[String, int]:
+	var out: Dictionary[String, int] = {}  # perf-lint: allow alloc a report's read
+	for held: WeakRef in _roster_ticks:
+		var ticks: Object = held.get_ref()
+		if ticks == null or not ticks.has_method(&"refusals"):  # perf-lint: allow dynamic_call a report's read
+			continue
+		var answer: Variant = ticks.call(&"refusals")  # perf-lint: allow dynamic_call a report's read
+		var said: Dictionary = answer  # perf-lint: allow untyped_array the library's dictionary, read once a report
+		for why: String in said:
+			if int(said[why]) > 0:
+				out[why] = int(out.get(why, 0)) + int(said[why])
+	return out
 
 
 ## Makes room for [param n] rows; entries past the old size are null.
