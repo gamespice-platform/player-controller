@@ -49,6 +49,7 @@ func _init() -> void:
 
 
 ## [method GSFpsController.simulate_tick] of [param controller], its command applied. Answers whether it was walked.
+# hot-script: picks the lane and runs the game's hooks and signals; GSSimRosterTick.walk_row runs the tick
 func tick(controller: GSFpsController, tick_number: int, delta: float) -> bool:
 	if (_busy or not enabled or not _available or delta <= 0.0 or not Batch.roster or GSFpsMotor.profile
 			or controller.event_rows != null or not controller._started
@@ -65,11 +66,14 @@ func tick(controller: GSFpsController, tick_number: int, delta: float) -> bool:
 		controller._on_pre_simulate(tick_number, delta)
 	# After the hook: it may have moved what the motor stands on.
 	var _started := _motors.start(delta)
-	var _ticked := lane.tick_one(_motors, tick_number, _events, delta)
+	var ticked := lane.tick_one(_motors, tick_number, _events, delta)
 	walked += 1
-	if lane.hooked and _events.row_count > 0:
-		_events.side[0] &= ~GSFpsTickEvents.SIDE_SIMULATED
-	var _count := lane.dispatch(_events)
+	if _events.row_count > 0:
+		if lane.hooked:
+			_events.side[0] &= ~GSFpsTickEvents.SIDE_SIMULATED
+		var _count := lane.dispatch(_events)
+	elif ticked and not lane.hooked:
+		controller.simulated.emit(tick_number, controller.state)
 	if lane.hooked:
 		controller._on_post_simulate(tick_number, delta)
 		controller.simulated.emit(tick_number, controller.state)

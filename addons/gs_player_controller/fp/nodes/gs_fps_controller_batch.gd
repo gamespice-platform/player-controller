@@ -52,6 +52,12 @@ const HOOKS: Array[StringName] = [&"_on_pre_simulate", &"_on_post_simulate"]
 const WALK_HOOKS := &"WALK_HOOKS"
 const PLACE_CLASS := &"GSSimBodyPlace"
 const ROSTER_CLASS := &"GSSimRosterTick"
+## The answer bits of [code]GSSimRosterTick.walk_row[/code].
+const LANE_RAN := 2
+const LANE_ENDED := 4
+const LANE_OPENED := 16
+const LANE_PLACED := 32
+const LANE_MOVED := 64
 const _Cols := preload("../core/gs_fps_state_columns.gd")
 
 ## Off: every controller's own begin_tick and end_tick, as before API 74. An operator's switch, and what the parity course compares.
@@ -61,12 +67,16 @@ static var native_place: bool = true
 ## Off: the loops here start and end every plain controller's tick in script. On, GameSpice Sim does it in one call per run of
 ## players on a steady tick (API 76); a player it leaves, and every one with an override or an event to report, runs here.
 static var native_roster: bool = true
+## Off: a walked tick is started, moved and ended in separate native calls (API 85).
+static var native_lane: bool = true
 ## Since the program started: tick starts and tick ends run in the loops here, native place calls, the rows they took, the nodes moved.
 static var roster_begins: int = 0
 static var roster_ends: int = 0
 ## Of [member roster_begins] and [member roster_ends], the ones GameSpice Sim ran ([member native_roster]).
 static var native_begins: int = 0
 static var native_ends: int = 0
+## Ticks of [method tick_one] GameSpice Sim ran whole, since the program started (API 85).
+static var native_lanes: int = 0
 ## Microseconds inside GameSpice Sim's begin and end calls, kept while [member native_timers] is on (a recording): a clock
 ## around each call, which changes nothing about what runs where.
 static var native_begin_us: int = 0
@@ -117,6 +127,8 @@ var _place_nodes: Array = []  # perf-lint: allow untyped_array passed to a Rust 
 var _place_slots := PackedInt64Array()
 var _placing: int = 0
 var _roster_tick: Object = null
+## [member _roster_tick] takes a lane's whole tick (gs-sim API 98).
+var _lane_ok: bool = false
 ## Set by [method open_lane]: the caller runs the controller's [constant HOOKS], so they do not count as overrides here.
 var hooked: bool = false
 
@@ -128,6 +140,7 @@ func _init() -> void:
 		_roster_tick = ClassDB.instantiate(ROSTER_CLASS)
 		_roster_tick.call(&"setup", is_plain, GSFpsMotor, GSFpsState, GSFpsMotor.BATCH_READY)
 		_roster_ticks.append(weakref(_roster_tick))
+		_lane_ok = ClassDB.class_has_method(ROSTER_CLASS, &"walk_row")
 	_place_nodes.resize(SPAN_ROWS)
 	var _s := _place_slots.resize(SPAN_ROWS)
 
@@ -249,16 +262,27 @@ func open_lane(controller: GSFpsController) -> bool:
 	return true
 
 
-## One tick of the lane's controller ([method open_lane]), [param batch] started and [member roster] on. Its signals wait in
-## [param events] as entity 0; the caller derives and dispatches them, and runs the hooks of a [member hooked] lane.
-## False when the controller does not tick.
+## One tick of the lane's controller ([method open_lane]); false when it does not tick. Its signals wait in [param events]
+## for the caller, who runs a [member hooked] lane's hooks too. No row there: a native tick without an edge.
+# native-twin: GSSimRosterTick.walk_row
 func tick_one(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, delta: float) -> bool:
 	deltas[0] = delta
-	_begin_filled(batch, tick_number)
+	var controller := controllers[0]
+	var took := 0
+	var offered := _walks_native(batch, events)
+	if offered:
+		controller.event_rows = events
+		controller.event_entity = 0
+		took = _walk_native(batch, tick_number, events, delta)
+		if took & LANE_ENDED != 0:
+			controller.event_rows = null
+			return true
+		controller.event_rows = null
+	if took == 0:
+		_begin_filled(batch, tick_number, not offered)
 	var row := rows[0]
 	if row < 0:
 		return false
-	var controller := controllers[0]
 	controller.event_rows = events
 	controller.event_entity = 0
 	var slots := events.slots_ready()
@@ -273,11 +297,43 @@ func tick_one(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents,
 	return true
 
 
+## Whether [method tick_one] may offer its tick to GameSpice Sim whole (API 85).
+# hot-script: switches read once before the native call
+func _walks_native(batch: GSFpsMotorBatch, events: GSFpsTickEvents) -> bool:
+	const NEEDS := GSFpsMotorBatch.ROSTER_EVENTS | GSFpsMotorBatch.ROSTER_BEFORE
+	return (native_lane and _lane_ok and native_roster and native_place and events.slots_ready() and not GSFpsMotor.profile
+		and batch.roster_flags() >= 0 and batch.roster_flags() & NEEDS == NEEDS)
+
+
+## The lane's whole tick in one native call; its LANE_ bits. 0: nothing happened and the script ticks the player. Without
+## [constant LANE_ENDED] [param batch] holds the begun row and the script ends it.
+# native-twin: GSSimRosterTick.walk_row
+func _walk_native(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, delta: float) -> int:
+	var at := Time.get_ticks_usec() if native_timers else 0
+	var took: int = _roster_tick.call(&"walk_row", self, batch, events, events.native_table(), tick_number, delta, batch.roster_flags())  # perf-lint: allow dynamic_call one native call for a player's whole tick (level 98)
+	if at != 0:
+		native_begin_us += Time.get_ticks_usec() - at
+	if took == 0:
+		return 0
+	roster_begins += 1
+	native_begins += 1
+	batch.count_lane(took & LANE_OPENED != 0, took & LANE_RAN != 0)
+	if took & LANE_ENDED != 0:
+		roster_ends += 1
+		native_ends += 1
+		native_lanes += 1
+		var placed := int(took & LANE_PLACED != 0)
+		place_calls += placed
+		place_rows += placed
+		place_moved += int(took & LANE_MOVED != 0)
+	return took
+
+
 ## [method tick_filled]'s first loop: [method GSFpsController.begin_tick] and [method GSFpsMotorBatch.add] of every row in order,
-## the former written out for a plain controller.
-func _begin_filled(batch: GSFpsMotorBatch, tick_number: int) -> void:
+## the former written out for a plain controller. [param offer] off: GameSpice Sim refused these rows already.
+func _begin_filled(batch: GSFpsMotorBatch, tick_number: int, offer: bool = true) -> void:
 	var flat := roster and not GSFpsMotor.profile
-	var flags := batch.roster_flags() if flat and native_roster and _roster_tick != null else -1
+	var flags := batch.roster_flags() if offer and flat and native_roster and _roster_tick != null else -1
 	if flags >= 0:
 		batch.reserve(controllers.size())
 	var taken := 0

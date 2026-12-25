@@ -137,6 +137,17 @@ func _walk_courses(legacy: Dictionary) -> void:
 	var own := RosterWalk.own_ticks
 	_same(legacy, await _course(10, false), "the roster walk")
 	_check(RosterWalk.walked - walked == COURSE_TICKS and RosterWalk.own_ticks == own, "every tick was walked (%d)" % (RosterWalk.walked - walked))
+	if ClassDB.class_has_method(ControllerBatch.ROSTER_CLASS, &"walk_row"):
+		var lanes := ControllerBatch.native_lanes
+		ControllerBatch.native_lane = false
+		_same(legacy, await _course(10, false), "the roster walk in separate native calls")
+		_check(ControllerBatch.native_lanes == lanes, "native_lane off runs no whole tick")
+		ControllerBatch.native_lane = true
+		_same(legacy, await _course(10, false), "the roster walk in one native call")
+		lanes = ControllerBatch.native_lanes - lanes
+		_check(lanes > COURSE_TICKS / 2 and lanes <= COURSE_TICKS, "it ran most ticks whole (%d of %d)" % [lanes, COURSE_TICKS])
+	else:
+		print("  gs-sim has no GSSimRosterTick.walk_row (API 98): the whole walked tick is skipped")
 	walked = RosterWalk.walked
 	RosterWalk.enabled = false
 	_same(legacy, await _course(10, false), "the roster walk switched off")

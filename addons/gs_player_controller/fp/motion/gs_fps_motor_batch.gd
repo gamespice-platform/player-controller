@@ -261,6 +261,19 @@ func reserve(n: int) -> void:
 		_grow(_count + n)
 
 
+## Counts a row GameSpice Sim started, and ran when [param ran], outside this batch's own calls (API 85).
+# hot-script: counters beside the native call
+func count_lane(body_opened: bool, ran: bool) -> void:
+	steady += 1
+	opened += int(body_opened)
+	if ran:
+		runs += 1
+		rows += 1
+		cols_runs += 1
+		state_runs += 1
+		finish_runs += 1
+
+
 ## How GameSpice Sim may start and end this loop's steady rows itself (the ROSTER_ bits), -1 when it may not (API 76).
 func roster_flags() -> int:
 	if not (_use_steady and _use_finish and _meta_len == 4):
