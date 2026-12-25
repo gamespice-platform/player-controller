@@ -149,6 +149,7 @@ func _walk_courses(legacy: Dictionary) -> void:
 	else:
 		print("  gs-sim has no GSSimRosterTick.walk_row (API 98): the whole walked tick is skipped")
 	await _stamina_courses()
+	await _retuned_courses()
 	walked = RosterWalk.walked
 	RosterWalk.enabled = false
 	_same(legacy, await _course(10, false), "the roster walk switched off")
@@ -172,6 +173,16 @@ func _stamina_courses() -> void:
 	if ClassDB.class_has_integer_constant(ControllerBatch.ROSTER_CLASS, &"API"):
 		_check(lanes > COURSE_TICKS / 2, "it ran most ticks whole (%d of %d)" % [lanes, COURSE_TICKS])
 	_same(tired, await _course(8, false, true), "filled rows on stamina")
+
+
+## Tunables put on a running controller: the motor keeps its own until a setup, in the script and in the whole tick (API 100).
+func _retuned_courses() -> void:
+	var retuned := await _course(0, false, false, true)
+	var lanes := ControllerBatch.native_lanes
+	_same(retuned, await _course(10, false, false, true), "the roster walk on a retuned controller")
+	lanes = ControllerBatch.native_lanes - lanes
+	if ClassDB.class_has_integer_constant(ControllerBatch.ROSTER_CLASS, &"API"):
+		_check(lanes > COURSE_TICKS / 2, "it ran most ticks whole (%d of %d)" % [lanes, COURSE_TICKS])
 
 
 class WalkHookController extends GSFpsController:
@@ -300,16 +311,16 @@ func _native_courses(legacy: Dictionary) -> void:
 ## natively when the library is there), 4 the batched call on a native server tick (GSSimServerTick's motor and derive).
 ## 6 is 4 with the controller as row 1 behind another walker in one GSSimHullWorld, marked for the span hooks, and 7 the same with every span refused.
 ## 8 is 4 on filled rows (tick_filled), a left out row behind the controller, and 9 is 6 on filled rows.
-## Without [param surfaced] the kerb has no surface, so the motor may run natively. [param tired] sprints on stamina.
-func _course(how: int, surfaced: bool = true, tired: bool = false) -> Dictionary:
+## Without [param surfaced] the kerb has no surface, so the motor may run natively. [param tired] sprints on stamina,
+## [param retuned] gets other tunables once set up.
+func _course(how: int, surfaced: bool = true, tired: bool = false, retuned: bool = false) -> Dictionary:
 	var world := _make_world()
 	var kerb := _add_kerb(world)
 	var controller := _make_player(world, GSFpsController.Drive.LOCAL)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_rig_course_player(controller, kerb.get_instance_id(), surfaced)
-	if tired:
-		_rig_stamina(controller)
+	_rig_ways(controller, tired, retuned)
 	var empties := 0
 	var edges: Array = []
 	var side: Array = []
@@ -511,6 +522,13 @@ func _rig_course_player(controller: GSFpsController, kerb_id: int, surfaced: boo
 	controller.motor.register_modifier(hold)
 
 
+func _rig_ways(controller: GSFpsController, tired: bool, retuned: bool) -> void:
+	if tired:
+		_rig_stamina(controller)
+	if retuned:
+		_retune(controller)
+
+
 ## Stamina that runs out and comes back several times in a course, heavier to carry than none.
 func _rig_stamina(controller: GSFpsController) -> void:
 	var t := controller.motor.tunables
@@ -523,6 +541,15 @@ func _rig_stamina(controller: GSFpsController) -> void:
 	t.stamina_resume_at = 0.3
 	t.stamina_exhaust_delay = 0.2
 	controller.motor.load_fraction = 0.4
+
+
+## Other tunables on the controller alone: slower, a lower step, another pitch range.
+func _retune(controller: GSFpsController) -> void:
+	var other := controller.tunables.duplicate() as GSFpsTunables
+	other.max_speed *= 0.5
+	other.step_height *= 0.5
+	other.pitch_max = 30.0
+	controller.tunables = other
 
 
 func _listen_course(controller: GSFpsController, edges: Array, side: Array, seen: Dictionary) -> void:
