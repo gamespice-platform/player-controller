@@ -148,6 +148,7 @@ func _walk_courses(legacy: Dictionary) -> void:
 		_check(lanes > COURSE_TICKS / 2 and lanes <= COURSE_TICKS, "it ran most ticks whole (%d of %d)" % [lanes, COURSE_TICKS])
 	else:
 		print("  gs-sim has no GSSimRosterTick.walk_row (API 98): the whole walked tick is skipped")
+	await _stamina_courses()
 	walked = RosterWalk.walked
 	RosterWalk.enabled = false
 	_same(legacy, await _course(10, false), "the roster walk switched off")
@@ -159,6 +160,18 @@ func _walk_courses(legacy: Dictionary) -> void:
 	_check(RosterWalk.overrides_tick(OwnTickController) and RosterWalk.overrides_tick(OwnEdgesController)
 		and not RosterWalk.overrides_tick(GSFpsController) and not RosterWalk.overrides_tick(WalkHookController),
 		"one that overrides simulate_tick or an edge keeps its own tick")
+
+
+## A player who sprints on stamina (gs-sim API 99 runs it in the whole tick; an older library leaves the tick to the script).
+func _stamina_courses() -> void:
+	var tired := await _course(0, false, true)
+	_check(tired["empties"] > 20 and tired["empties"] < COURSE_TICKS / 2, "the stamina course runs out and recovers (%d ticks empty)" % tired["empties"])
+	var lanes := ControllerBatch.native_lanes
+	_same(tired, await _course(10, false, true), "the roster walk on stamina")
+	lanes = ControllerBatch.native_lanes - lanes
+	if ClassDB.class_has_integer_constant(ControllerBatch.ROSTER_CLASS, &"API"):
+		_check(lanes > COURSE_TICKS / 2, "it ran most ticks whole (%d of %d)" % [lanes, COURSE_TICKS])
+	_same(tired, await _course(8, false, true), "filled rows on stamina")
 
 
 class WalkHookController extends GSFpsController:
@@ -287,14 +300,17 @@ func _native_courses(legacy: Dictionary) -> void:
 ## natively when the library is there), 4 the batched call on a native server tick (GSSimServerTick's motor and derive).
 ## 6 is 4 with the controller as row 1 behind another walker in one GSSimHullWorld, marked for the span hooks, and 7 the same with every span refused.
 ## 8 is 4 on filled rows (tick_filled), a left out row behind the controller, and 9 is 6 on filled rows.
-## Without [param surfaced] the kerb has no surface, so the motor may run natively.
-func _course(how: int, surfaced: bool = true) -> Dictionary:
+## Without [param surfaced] the kerb has no surface, so the motor may run natively. [param tired] sprints on stamina.
+func _course(how: int, surfaced: bool = true, tired: bool = false) -> Dictionary:
 	var world := _make_world()
 	var kerb := _add_kerb(world)
 	var controller := _make_player(world, GSFpsController.Drive.LOCAL)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_rig_course_player(controller, kerb.get_instance_id(), surfaced)
+	if tired:
+		_rig_stamina(controller)
+	var empties := 0
 	var edges: Array = []
 	var side: Array = []
 	var seen := {}
@@ -321,7 +337,7 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 	var cmd: Array[GSFpsCommand] = [null]
 	var hooks := _course_hooks(how, calls, controller, cmd, spanned)
 	for t in range(COURSE_TICKS):
-		var buttons := _course_buttons(t)
+		var buttons := _course_buttons(t) | (GSFpsCommand.BUTTON_SPRINT if tired and t % 100 < 80 else 0)
 		var forward := 1.0 if (t / 240) % 2 == 0 else -1.0
 		if how > 0 and how != 10:
 			events.clear()
@@ -352,7 +368,9 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 				_check(false, "no signal is emitted before the dispatch (tick %d)" % t)
 			_course_dispatch(how, t, calls, controller, events)
 		var s := controller.state
+		empties += 1 if s.stamina_exhausted else 0
 		states.append_array(var_to_bytes([s.position, s.velocity, s.mode, s.crouch_fraction, s.airborne_time,
+			s.sprinting, s.stamina, s.stamina_exhausted, s.stamina_delay_left,
 			(controller.get_parent() as Node3D).global_position]))
 	# What the course emitted, taken before the frame that frees the world (a LOCAL player may tick itself in it).
 	var course_side := side.duplicate()
@@ -360,7 +378,7 @@ func _course(how: int, surfaced: bool = true) -> Dictionary:
 	await get_tree().process_frame
 	var counted: PackedInt64Array = server.call(&"counters") if server != null else PackedInt64Array([0, 0, 0, 0, 0, 0, 0])
 	return {"edges": edges, "side": course_side, "seen": seen, "states": states, "native": events.native_runs, "motored": motored, "absent": absent,
-		"spanned": spanned[0], "posted": spanned[1],
+		"spanned": spanned[0], "posted": spanned[1], "empties": empties,
 		"slot_rows": counted[5], "slot_misses": counted[6], "extras": ControllerBatch.refusals().get("extras", 0)}
 
 
@@ -491,6 +509,20 @@ func _rig_course_player(controller: GSFpsController, kerb_id: int, surfaced: boo
 	hold.deny_jump = true
 	hold.deny_crouch = true
 	controller.motor.register_modifier(hold)
+
+
+## Stamina that runs out and comes back several times in a course, heavier to carry than none.
+func _rig_stamina(controller: GSFpsController) -> void:
+	var t := controller.motor.tunables
+	t.can_sprint = true
+	t.sprint_speed_scale = 1.4
+	t.stamina_enabled = true
+	t.stamina_drain = 1.1
+	t.sprint_load_drain = 0.5
+	t.stamina_recover = 0.9
+	t.stamina_resume_at = 0.3
+	t.stamina_exhaust_delay = 0.2
+	controller.motor.load_fraction = 0.4
 
 
 func _listen_course(controller: GSFpsController, edges: Array, side: Array, seen: Dictionary) -> void:
