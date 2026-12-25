@@ -269,11 +269,12 @@ func tick_one(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents,
 	deltas[0] = delta
 	var controller := controllers[0]
 	var took := 0
-	var offered := _walks_native(batch, events)
+	var flags := _walk_flags(batch, events)
+	var offered := flags >= 0
 	if offered:
 		controller.event_rows = events
 		controller.event_entity = 0
-		took = _walk_native(batch, tick_number, events, delta)
+		took = _walk_native(batch, tick_number, events, delta, flags)
 		if took & LANE_ENDED != 0:
 			controller.event_rows = null
 			return true
@@ -297,20 +298,22 @@ func tick_one(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents,
 	return true
 
 
-## Whether [method tick_one] may offer its tick to GameSpice Sim whole (API 85).
+## [method GSFpsMotorBatch.roster_flags] when [method tick_one] may offer its tick to GameSpice Sim whole, else -1 (API 85).
 # hot-script: switches read once before the native call
-func _walks_native(batch: GSFpsMotorBatch, events: GSFpsTickEvents) -> bool:
+func _walk_flags(batch: GSFpsMotorBatch, events: GSFpsTickEvents) -> int:
 	const NEEDS := GSFpsMotorBatch.ROSTER_EVENTS | GSFpsMotorBatch.ROSTER_BEFORE
-	return (native_lane and _lane_ok and native_roster and native_place and events.slots_ready() and not GSFpsMotor.profile
-		and batch.roster_flags() >= 0 and batch.roster_flags() & NEEDS == NEEDS)
+	if not (native_lane and _lane_ok and native_roster and native_place and events.slots_ready()) or GSFpsMotor.profile:
+		return -1
+	var flags := batch.roster_flags()
+	return flags if flags >= 0 and flags & NEEDS == NEEDS else -1
 
 
 ## The lane's whole tick in one native call; its LANE_ bits. 0: nothing happened and the script ticks the player. Without
 ## [constant LANE_ENDED] [param batch] holds the begun row and the script ends it.
 # native-twin: GSSimRosterTick.walk_row
-func _walk_native(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, delta: float) -> int:
+func _walk_native(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, delta: float, flags: int) -> int:
 	var at := Time.get_ticks_usec() if native_timers else 0
-	var took: int = _roster_tick.call(&"walk_row", self, batch, events, events.native_table(), tick_number, delta, batch.roster_flags())  # perf-lint: allow dynamic_call one native call for a player's whole tick (level 98)
+	var took: int = _roster_tick.call(&"walk_row", self, batch, events, events.native_table(), tick_number, delta, flags)  # perf-lint: allow dynamic_call one native call for a player's whole tick (level 98)
 	if at != 0:
 		native_begin_us += Time.get_ticks_usec() - at
 	if took == 0:

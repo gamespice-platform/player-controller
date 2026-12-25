@@ -56,9 +56,10 @@ func tick(controller: GSFpsController, tick_number: int, delta: float) -> bool:
 			or controller.drive == GSFpsController.Drive.REMOTE or controller.motor.get_script() != GSFpsMotor):
 		return _own_tick(controller, tick_number, delta)
 	var id := controller.get_instance_id()
-	if not _lanes.has(id):
+	var lane: Batch = _lanes.get(id)
+	if lane == null and not _lanes.has(id):
 		_open(controller, id)
-	var lane := _lanes[id]
+		lane = _lanes[id]
 	if lane == null:
 		return _own_tick(controller, tick_number, delta)
 	_busy = true

@@ -356,6 +356,7 @@ func _course(how: int, surfaced: bool = true, tired: bool = false, retuned: bool
 			controller.event_entity = 7
 		var before := edges.size()
 		var side_before := side.size()
+		_edit_live(controller, t if tired else -1)
 		if t % 150 == 10:
 			var _added := controller.add_modifier(&"boost")
 		# A round-start freeze over the end of a boost, off again without an expiry.
@@ -541,6 +542,15 @@ func _rig_stamina(controller: GSFpsController) -> void:
 	t.stamina_resume_at = 0.3
 	t.stamina_exhaust_delay = 0.2
 	controller.motor.load_fraction = 0.4
+
+
+## A stamina rule and the step height changed on the running tunables, as an admin command does: the next tick has to read them.
+func _edit_live(controller: GSFpsController, t: int) -> void:
+	if t == 300:
+		controller.motor.tunables.stamina_drain = 0.7
+		controller.motor.tunables.step_height *= 0.5
+	elif t == 500:
+		controller.motor.tunables.stamina_recover = 1.4
 
 
 ## Other tunables on the controller alone: slower, a lower step, another pitch range.
