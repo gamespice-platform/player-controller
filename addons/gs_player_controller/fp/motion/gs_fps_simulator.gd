@@ -103,13 +103,41 @@ func set_ahead(places: Array[PackedFloat64Array], course: Array[PackedFloat64Arr
 # native-twin: GSSimAhead.run
 func advance(state: GSFpsState, policy: Object, ticks: int, first: int, held: int, reference: float,
 		want_path: bool = false) -> PackedFloat64Array:
-	if _ahead == null or not native_enabled or ticks < 1 or oracle != _told_oracle or mechanics != _told_mechanics:
+	if ticks < 1 or not _told():
 		return PackedFloat64Array()
 	var began := Time.get_ticks_usec()
 	var r := _ahead.run(self, state, policy, ticks, first, held, reference, want_path)
 	if not r.is_empty():
 		steps += int(r[1])
 		usec += Time.get_ticks_usec() - began
+	return r
+
+
+## Whether the course and the volumes are still those [method set_ahead] was told.
+# hot-script: one comparison
+func _told() -> bool:
+	return _ahead != null and native_enabled and oracle == _told_oracle and mechanics == _told_mechanics
+
+
+## A surf pilot that decides and looks ahead in GameSpice Sim ([code]GSSimSurfPilot[/code]) for one ride on this
+## simulator, or null: [param rules] is the horizon, the ticks between checks, and the forecast and veto budgets.
+# hot-script: once a ride
+func native_pilot(policy: Object, rules: PackedInt64Array, reference: float) -> RefCounted:
+	return _ahead.pilot(policy, rules, reference) if _told() else null
+
+
+## This tick of [param pilot] for [param state], unchanged: the action and the ride's counters ([code]GSSimSurfPilot.turn[/code]), or empty when
+## the script pilots the rest. [param act] `(state, action) -> GSFpsCommand` and [param worth] `(state) -> float` serve what stays script.
+# native-twin: GSSimSurfPilot.turn
+func pilot_turn(pilot: RefCounted, state: GSFpsState, act: Callable, worth: Callable) -> PackedFloat64Array:
+	if not _told():
+		return PackedFloat64Array()
+	var began := Time.get_ticks_usec()
+	var was := usec
+	var r := _ahead.turn(pilot, self, state, act, worth)
+	if not r.is_empty():
+		steps += int(r[_Ahead.RAN])
+		usec = was + Time.get_ticks_usec() - began
 	return r
 
 

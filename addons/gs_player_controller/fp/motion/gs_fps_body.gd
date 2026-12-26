@@ -97,11 +97,19 @@ static func _own_ticks(script: Script) -> int:
 	return _own_count(script, TICK_METHODS)
 
 
-# hot-script: once per wrapped body, the answer is kept
+## What [method _own_count] answered, by script and method list. Every wrapped body asks, and a script's list is long.
+static var _own_counts: Dictionary[int, int] = {}
+
+
+# hot-script: a script is counted once, the answer is kept
 static func _own_count(script: Script, methods: Array[StringName]) -> int:
+	var id := hash([script.get_instance_id(), methods])  # perf-lint: allow alloc once per wrapped body
+	if _own_counts.has(id):
+		return _own_counts[id]
 	var count := 0
 	for m in script.get_script_method_list():
-		count += int(methods.has(StringName(m["name"])))  # perf-lint: allow alloc once per wrapped body, the answer is kept
+		count += int(methods.has(StringName(m["name"])))  # perf-lint: allow alloc once a script, the answer is kept
+	_own_counts[id] = count
 	return count
 
 
