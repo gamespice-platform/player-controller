@@ -225,10 +225,10 @@ func _unpack_bench() -> void:
 	print("  push_core: script %.2f us, native %.2f us" % us)
 
 
-## A random exact record: plain values, edges of stamina_exhausted's 0.5, negatives and huge timers; one in eight
-## the wrong length (13 or 15), which push_core must ignore.
+## A random exact record: plain values, edges of stamina_exhausted's 0.5, negatives and huge timers; half are
+## timed (sixteen floats); one in eight is one off a right length (13, 15 or 17), which push_core must ignore.
 func _random_exact(rng: RandomNumberGenerator) -> PackedFloat32Array:
-	var n := GSFpsNetSync.EXACT_FLOATS
+	var n := GSFpsNetSync.EXACT_FLOATS if rng.randi() % 2 == 0 else GSFpsNetSync.EXACT_FLOATS_TIMED
 	if rng.randi() % 8 == 0:
 		n += 1 if rng.randi() % 2 == 0 else -1
 	var e := PackedFloat32Array()
@@ -258,6 +258,7 @@ func _exact_parity() -> void:
 	var mismatches := 0
 	var cases := 0
 	var applied := 0
+	var timed := 0
 	for rate: int in RATES:
 		GSFpsNetSync.set_tick_rate(rate)
 		for i in range(STATES / 4):
@@ -267,6 +268,7 @@ func _exact_parity() -> void:
 			GSFpsNetSync.pull(_random_state(rng, GSFpsNetSync.timer_scale), c)
 			var exact := _random_exact(rng)
 			applied += 1 if exact.size() == GSFpsNetSync.EXACT_FLOATS else 0
+			timed += 1 if exact.size() == GSFpsNetSync.EXACT_FLOATS_TIMED else 0
 			for timers2: int in [c.net_timers2, -1]:
 				cases += 1
 				if _pushed_exact(stale, false, c, timers2, exact) != _pushed_exact(stale, true, c, timers2, exact):
@@ -274,7 +276,8 @@ func _exact_parity() -> void:
 					if mismatches <= 5:
 						print("  exact mismatch at rate %d: flags %d timers2 %d exact %s" % [rate, c.net_flags, timers2, exact])
 	_check(mismatches == 0, "every push with an exact record is identical both ways (%d of %d differ)" % [mismatches, cases])
-	_check(applied > 0 and applied < cases / 2, "records of both lengths were exercised (%d applied)" % applied)
+	_check(applied > 0 and timed > 0 and applied + timed < cases / 2,
+		"plain, timed and wrong-length records were exercised (%d plain, %d timed)" % [applied, timed])
 	# The record really lands: script push_exact equals the hand-written field writes.
 	var s := GSFpsState.new()
 	var e := _random_exact(rng)
@@ -296,7 +299,7 @@ func _exact_bench() -> void:
 	var c := Carrier.new()
 	GSFpsNetSync.pull(_random_state(rng, GSFpsNetSync.timer_scale), c)
 	var exact := PackedFloat32Array()
-	exact.resize(GSFpsNetSync.EXACT_FLOATS)
+	exact.resize(GSFpsNetSync.EXACT_FLOATS_TIMED)
 	var s := GSFpsState.new()
 	var us := []
 	for native: bool in [false, true]:

@@ -332,14 +332,22 @@ static func _native_unpacker() -> bool:
 	return _unpacker_ok == 1
 
 
-static var _exact_ok := -1
+static var _exact_floats := -1
 
 
-## Whether the native packer also has [code]unpack_exact[/code] (push_core with an exact record in one call).
-static func _native_exact() -> bool:
-	if _exact_ok < 0:
-		_exact_ok = 1 if _native_unpacker() and _packer.has_method(&"unpack_exact") else 0  # perf-lint: allow dynamic_call answer cached in _exact_ok
-	return _exact_ok == 1
+## The longest exact record the native packer's [code]unpack_exact[/code] takes (push_core with a record in one call): 0 without it,
+## [constant EXACT_FLOATS] for a library from before the timed record.
+static func _native_exact() -> int:
+	if _exact_floats < 0:
+		_exact_floats = _find_exact_floats()
+	return _exact_floats
+
+
+# hot-script: runs once, _native_exact keeps the answer
+static func _find_exact_floats() -> int:
+	if not _native_unpacker() or not _packer.has_method(&"unpack_exact"):  # perf-lint: allow dynamic_call answer cached in _exact_floats
+		return 0
+	return _packer.exact_floats_timed() if _packer.has_method(&"exact_floats_timed") else EXACT_FLOATS  # perf-lint: allow dynamic_call answer cached in _exact_floats
 
 
 static func _pull_native(state: GSFpsState, target: Variant, has: int) -> void:
@@ -581,7 +589,7 @@ static func push_core(state: GSFpsState, position: Vector3, velocity: Vector3, y
 		timers2: int = -1, exact: PackedFloat32Array = PackedFloat32Array()) -> void:
 	var has_exact := exact.size() == EXACT_FLOATS or exact.size() == EXACT_FLOATS_TIMED
 	if native_pack and _native_unpacker():
-		if exact.size() == EXACT_FLOATS and _native_exact():
+		if has_exact and exact.size() <= _native_exact():
 			state._f = _packer.unpack_exact(state._f, position, velocity, yaw, flags, timers2, timer_scale, exact)
 			_push_exact_fields(state, exact)
 		else:
