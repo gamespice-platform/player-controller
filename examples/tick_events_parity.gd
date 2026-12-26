@@ -22,6 +22,8 @@ const SIDE: Array[StringName] = [&"surface_changed", &"modifier_added", &"modifi
 
 func _ready() -> void:
 	print("gs-player-controller tick events parity")
+	# The reference course is the tick in script; course 11 turns the shared walk on.
+	GSFpsController.own_walk = false
 	_check(GSFpsState.Mode.GROUND == GSFpsTickEvents.MODE_GROUND and GSFpsState.Mode.AIR == GSFpsTickEvents.MODE_AIR,
 		"the table's mode numbers are GSFpsState.Mode's")
 	var native := GSFpsTickEvents.available()
@@ -134,6 +136,14 @@ func _roster_courses(legacy: Dictionary) -> void:
 ## The roster walk (API 79): one player's tick a call, its signals out before the call returns.
 func _walk_courses(legacy: Dictionary) -> void:
 	var walked := RosterWalk.walked
+	_same(legacy, await _course(11, false), "simulate_tick through the shared walk")
+	_check(RosterWalk.walked - walked == COURSE_TICKS, "every simulate_tick was walked (%d)" % (RosterWalk.walked - walked))
+	_check(not GSFpsController.own_walk, "the shared walk is off again")
+	var replayed := await _course(12, false)
+	walked = RosterWalk.walked
+	_same(replayed, await _course(13, false), "a client's replays through the shared walk")
+	_check(RosterWalk.walked - walked > COURSE_TICKS, "the replayed ticks were walked too (%d)" % (RosterWalk.walked - walked))
+	walked = RosterWalk.walked
 	var own := RosterWalk.own_ticks
 	_same(legacy, await _course(10, false), "the roster walk")
 	_check(RosterWalk.walked - walked == COURSE_TICKS and RosterWalk.own_ticks == own, "every tick was walked (%d)" % (RosterWalk.walked - walked))
@@ -342,29 +352,28 @@ func _course(how: int, surfaced: bool = true, tired: bool = false, retuned: bool
 	var hulls: Object = _second_walker(how, world, calls, controller, spanned) if _in_pair(how) else null
 	var server: Object = null
 	var walk := RosterWalk.new()
-	if how == 4 or (how >= 6 and how != 10):
+	if how == 4 or (how >= 6 and how < 10):
 		server = ClassDB.instantiate(&"GSSimServerTick")
 		_check(batch.use_native(server.call(&"motor")) and events.use_native(server), "the course runs on a GSSimServerTick")
 	var cmd: Array[GSFpsCommand] = [null]
 	var hooks := _course_hooks(how, calls, controller, cmd, spanned)
+	GSFpsController.own_walk = how == 11 or how == 13
 	for t in range(COURSE_TICKS):
 		var buttons := _course_buttons(t) | (GSFpsCommand.BUTTON_SPRINT if tired and t % 100 < 80 else 0)
 		var forward := 1.0 if (t / 240) % 2 == 0 else -1.0
-		if how > 0 and how != 10:
+		if how > 0 and how < 10:
 			events.clear()
 			controller.event_rows = events
 			controller.event_entity = 7
 		var before := edges.size()
 		var side_before := side.size()
-		_edit_live(controller, t if tired else -1)
-		if t % 150 == 10:
-			var _added := controller.add_modifier(&"boost")
-		# A round-start freeze over the end of a boost, off again without an expiry.
-		if t % 200 == 15:
-			var _froze := controller.add_modifier(&"hold")
-		elif t % 200 == 55:
-			var _freed := controller.remove_modifier(&"hold")
-		if how == 10:
+		_edit_course(controller, t, tired)
+		if how >= 11:
+			controller.apply_command(_command(forward, 0.0, 0.0, buttons))
+			controller.simulate_tick(t, STEP)
+			if how >= 12 and t % 20 == 19:
+				_replay_course(controller, t, forward, buttons)
+		elif how == 10:
 			controller.apply_command(_command(forward, 0.0, 0.0, buttons))
 			var _walked := walk.tick(controller, t, STEP)
 		elif how >= 3:
@@ -375,7 +384,7 @@ func _course(how: int, surfaced: bool = true, tired: bool = false, retuned: bool
 		else:
 			controller.apply_command(_command(forward, 0.0, 0.0, buttons))
 			controller.simulate_tick(t, STEP)
-		if how > 0 and how != 10:
+		if how > 0 and how < 10:
 			if edges.size() != before or side.size() != side_before:
 				_check(false, "no signal is emitted before the dispatch (tick %d)" % t)
 			_course_dispatch(how, t, calls, controller, events)
@@ -384,6 +393,7 @@ func _course(how: int, surfaced: bool = true, tired: bool = false, retuned: bool
 		states.append_array(var_to_bytes([s.position, s.velocity, s.mode, s.crouch_fraction, s.airborne_time,
 			s.sprinting, s.stamina, s.stamina_exhausted, s.stamina_delay_left,
 			(controller.get_parent() as Node3D).global_position]))
+	GSFpsController.own_walk = false
 	# What the course emitted, taken before the frame that frees the world (a LOCAL player may tick itself in it).
 	var course_side := side.duplicate()
 	world.queue_free()
@@ -392,6 +402,18 @@ func _course(how: int, surfaced: bool = true, tired: bool = false, retuned: bool
 	return {"edges": edges, "side": course_side, "seen": seen, "states": states, "native": events.native_runs, "motored": motored, "absent": absent,
 		"spanned": spanned[0], "posted": spanned[1], "empties": empties,
 		"slot_rows": counted[5], "slot_misses": counted[6], "extras": ControllerBatch.refusals().get("extras", 0)}
+
+
+## What the game does to the course's player before tick [param t]: tunables and modifiers.
+func _edit_course(controller: GSFpsController, t: int, tired: bool) -> void:
+	_edit_live(controller, t if tired else -1)
+	if t % 150 == 10:
+		var _added := controller.add_modifier(&"boost")
+	# A round-start freeze over the end of a boost, off again without an expiry.
+	if t % 200 == 15:
+		var _froze := controller.add_modifier(&"hold")
+	elif t % 200 == 55:
+		var _freed := controller.remove_modifier(&"hold")
 
 
 ## Tick [param t] of the batched modes with [param command]: the motored rows and whether the left out row was absent.
@@ -416,6 +438,17 @@ func _course_batched(how: int, t: int, batch: GSFpsMotorBatch, calls: Controller
 	if hulls != null:
 		hulls.call(&"end")
 	return Vector2i(motored, int(filled and how != 9 and calls.rows[1] == ControllerBatch.ABSENT))
+
+
+## What a snapshot does to a predicting client: the state set from outside, then the ticks since run again.
+func _replay_course(controller: GSFpsController, t: int, forward: float, buttons: int) -> void:
+	controller.state.position += Vector3(0.05, 0.0, 0.0)
+	controller.state.mark_dirty()
+	controller.begin_replay()
+	for back in range(3):
+		controller.apply_command(_command(forward, 0.0, 0.0, buttons))
+		controller.simulate_tick(t - 2 + back, STEP)
+	controller.end_replay()
 
 
 ## Whether [param how] walks two controllers, the course's own as row 1.

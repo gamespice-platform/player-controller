@@ -16,7 +16,9 @@ extends RefCounted
 ## The statistics and [member GSFpsState.airborne_time] are up to date before the edge signals here, after them in
 ## [method GSFpsController.simulate_tick].
 ##
-## A client replaying its commands keeps [method GSFpsController.simulate_tick]. No class_name: preload by path
+## [method GSFpsController.simulate_tick] itself goes through a walk all controllers share (API 86), so a predicting client's
+## ticks and its replays run here too: a replayed tick keeps the statistics and the late edges out, as there.
+## No class_name: preload by path
 ## ([code]fp/nodes/gs_fps_roster_walk.gd[/code]).
 
 const Batch := preload("gs_fps_controller_batch.gd")
@@ -49,19 +51,24 @@ func _init() -> void:
 
 
 ## [method GSFpsController.simulate_tick] of [param controller], its command applied. Answers whether it was walked.
-# hot-script: picks the lane and runs the game's hooks and signals; GSSimRosterTick.walk_row runs the tick
 func tick(controller: GSFpsController, tick_number: int, delta: float) -> bool:
+	return walk(controller, tick_number, delta) or _own_tick(controller, tick_number, delta)
+
+
+## [method tick] without the fallback (API 86): false, and nothing happened, when this tick is the controller's own to run.
+# hot-script: picks the lane and runs the game's hooks and signals; GSSimRosterTick.walk_row runs the tick
+func walk(controller: GSFpsController, tick_number: int, delta: float) -> bool:
 	if (_busy or not enabled or not _available or delta <= 0.0 or not Batch.roster or GSFpsMotor.profile
 			or controller.event_rows != null or not controller._started
 			or controller.drive == GSFpsController.Drive.REMOTE or controller.motor.get_script() != GSFpsMotor):
-		return _own_tick(controller, tick_number, delta)
+		return false
 	var id := controller.get_instance_id()
 	var lane: Batch = _lanes.get(id)
 	if lane == null and not _lanes.has(id):
 		_open(controller, id)
 		lane = _lanes[id]
 	if lane == null:
-		return _own_tick(controller, tick_number, delta)
+		return false
 	_busy = true
 	if lane.hooked:
 		controller._on_pre_simulate(tick_number, delta)

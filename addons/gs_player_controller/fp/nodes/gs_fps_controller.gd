@@ -53,6 +53,10 @@ func setup() -> GSResult:
 	# so anything assigning can_noclip later (a server reloading config mid-round) would re-open a gate set once at setup.
 	_gate_abilities()
 
+	# Once per program, before the first tick. The walk names this class, so it cannot be preloaded here.
+	if _own_walk == null:
+		_own_walk = load(WALK_PATH).new()
+
 	var wired := _resolve_nodes()
 	if not wired.ok:
 		return wired
@@ -498,7 +502,18 @@ func apply_command(command: GSFpsCommand) -> void:
 
 ## Advances the simulation by one tick.
 ## [param delta] must be the fixed tick duration, not a frame time. Under GameSpice Net it runs on the server and the predicting client with the identical command.
+## With GameSpice Sim's motor batch the tick runs there ([member own_walk], API 86), replays included; without it, or when
+## something of the tick is the game's own, [method simulate_own_tick] runs.
 func simulate_tick(tick: int, delta: float) -> void:
+	if own_walk and _own_walk != null and not phase_timers:
+		if _own_walk.call(&"walk", self, tick, delta):  # perf-lint: allow dynamic_call one call a tick, the walk names this class
+			return
+	simulate_own_tick(tick, delta)
+
+
+## [method simulate_tick] by this controller's own [method begin_tick], motor and [method end_tick], in script.
+# native-twin: GSSimRosterTick.walk_row
+func simulate_own_tick(tick: int, delta: float) -> void:
 	if not begin_tick(tick, delta):
 		return
 	motor.simulate(state, current_command, delta)
@@ -628,6 +643,11 @@ func end_tick(tick: int, delta: float) -> void:
 static var phase_us := PackedInt64Array([0, 0, 0, 0, 0, 0, 0, 0])
 ## Fills [member phase_us] without [member GSFpsMotor.profile], which also turns the native motor off: the phases of the rows the script loops take. The native ones stay native ([member GSFpsControllerBatch.native_timers]).
 static var phase_timers := false
+const WALK_PATH := "res://addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd"
+## Off: [method simulate_tick] is always [method simulate_own_tick] (API 86).
+static var own_walk := true
+## The walk every controller's [method simulate_tick] shares; made at the first tick.
+static var _own_walk: RefCounted = null
 var _lap_ctrl_at: int = 0
 
 
