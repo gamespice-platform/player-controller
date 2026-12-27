@@ -19,6 +19,9 @@ const EDGES: Array[StringName] = [&"mode_changed", &"landed", &"jumped", &"stepp
 ## emits after the row's motor edges: compared in their own order, since one by one the late edges come after them.
 const SIDE: Array[StringName] = [&"surface_changed", &"modifier_added", &"modifier_removed", &"simulated"]
 
+## [method _course] rounds the state to its wire record after every tick, as a predicting client does.
+var _rounded := false
+
 
 func _ready() -> void:
 	print("gs-player-controller tick events parity")
@@ -158,6 +161,7 @@ func _walk_courses(legacy: Dictionary) -> void:
 		_check(lanes > COURSE_TICKS / 2 and lanes <= COURSE_TICKS, "it ran most ticks whole (%d of %d)" % [lanes, COURSE_TICKS])
 	else:
 		print("  gs-sim has no GSSimRosterTick.walk_row (API 98): the whole walked tick is skipped")
+	await _rounded_courses()
 	await _stamina_courses()
 	await _retuned_courses()
 	walked = RosterWalk.walked
@@ -171,6 +175,25 @@ func _walk_courses(legacy: Dictionary) -> void:
 	_check(RosterWalk.overrides_tick(OwnTickController) and RosterWalk.overrides_tick(OwnEdgesController)
 		and not RosterWalk.overrides_tick(GSFpsController) and not RosterWalk.overrides_tick(WalkHookController),
 		"one that overrides simulate_tick or an edge keeps its own tick")
+
+
+## A client's own player: his state takes its wire record after every tick, which leaves the resident row unsynced. The whole tick writes the row
+## and runs (gs-sim API 166, [code]GSSimRosterTick.PUSHES_DIRTY[/code]), and moves him as the script does.
+func _rounded_courses() -> void:
+	_rounded = true
+	var rounded := await _course(0, false)
+	var unsynced: int = ControllerBatch.refusals().get("unsynced", 0)
+	var lanes := ControllerBatch.native_lanes
+	_same(rounded, await _course(11, false), "simulate_tick on a state rounded to its record")
+	lanes = ControllerBatch.native_lanes - lanes
+	unsynced = ControllerBatch.refusals().get("unsynced", 0) - unsynced
+	if ClassDB.class_has_integer_constant(ControllerBatch.ROSTER_CLASS, &"PUSHES_DIRTY"):
+		_check(lanes > COURSE_TICKS / 2, "it ran most ticks whole (%d of %d, %d unsynced)" % [lanes, COURSE_TICKS, unsynced])
+	else:
+		print("  gs-sim leaves a rounded state's tick to the script (before API 166): its native half is skipped")
+	var replayed := await _course(12, false)
+	_same(replayed, await _course(13, false), "a client's replays on rounded states")
+	_rounded = false
 
 
 ## A player who sprints on stamina (gs-sim API 99 runs it in the whole tick; an older library leaves the tick to the script).
@@ -369,8 +392,7 @@ func _course(how: int, surfaced: bool = true, tired: bool = false, retuned: bool
 		var side_before := side.size()
 		_edit_course(controller, t, tired)
 		if how >= 11:
-			controller.apply_command(_command(forward, 0.0, 0.0, buttons))
-			controller.simulate_tick(t, STEP)
+			_step_course(controller, _command(forward, 0.0, 0.0, buttons), t)
 			if how >= 12 and t % 20 == 19:
 				_replay_course(controller, t, forward, buttons)
 		elif how == 10:
@@ -382,8 +404,7 @@ func _course(how: int, surfaced: bool = true, tired: bool = false, retuned: bool
 			motored += walked.x
 			absent += walked.y
 		else:
-			controller.apply_command(_command(forward, 0.0, 0.0, buttons))
-			controller.simulate_tick(t, STEP)
+			_step_course(controller, _command(forward, 0.0, 0.0, buttons), t)
 		if how > 0 and how < 10:
 			if edges.size() != before or side.size() != side_before:
 				_check(false, "no signal is emitted before the dispatch (tick %d)" % t)
@@ -402,6 +423,14 @@ func _course(how: int, surfaced: bool = true, tired: bool = false, retuned: bool
 	return {"edges": edges, "side": course_side, "seen": seen, "states": states, "native": events.native_runs, "motored": motored, "absent": absent,
 		"spanned": spanned[0], "posted": spanned[1], "empties": empties,
 		"slot_rows": counted[5], "slot_misses": counted[6], "extras": ControllerBatch.refusals().get("extras", 0)}
+
+
+## One tick on its own. In the rounded courses the state then goes on from its record's 32-bit floats, as a game does to its own player.
+func _step_course(controller: GSFpsController, command: GSFpsCommand, t: int) -> void:
+	controller.apply_command(command)
+	controller.simulate_tick(t, STEP)
+	if _rounded:
+		_check(GSFpsNetSync.push_exact(controller.state, GSFpsNetSync.pack_exact(controller.state)), "the state took its record")
 
 
 ## What the game does to the course's player before tick [param t]: tunables and modifiers.
