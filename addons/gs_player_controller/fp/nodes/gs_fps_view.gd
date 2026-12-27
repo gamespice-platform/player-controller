@@ -150,24 +150,16 @@ var _body: Node3D = null
 var _head: Node3D = null
 var _camera: Camera3D = null
 
-var _eye_height: float = 0.0
-var _step_offset: float = 0.0
-var _fov: float = 0.0
 var _ready_ok: bool = false
 
-## The roll, the landing dip and the widening: [GSFpsViewMotion], fed from the exports
-## above each frame, so a game that writes its camera itself uses the same arithmetic.
-var _motion: GSFpsViewMotion = GSFpsViewMotion.new()
-var _bob_phase: float = 0.0
-var _bob_offset: Vector3 = Vector3.ZERO
-var _bob_pitch: float = 0.0
+## The arithmetic and the camera writes, in gs-sim; it reads the exports above each frame, so a game may change them any time.
+var _native: RefCounted = ClassDB.instantiate(&"GSSimFpsView")
 
 
 func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
 
-	_fov = base_fov
 	_resolve()
 
 
@@ -206,163 +198,40 @@ func _resolve() -> void:
 	if _camera == null:
 		GSLog.warn(CHANNEL, "no camera resolved; the view will do nothing")
 
+	_native.call(&"bind_nodes", _body, _head, _camera)
 	_ready_ok = _camera != null
 
 
 ## Applies a simulated state to the visible nodes.
 ## [param state] is the interpolated render state, not the raw tick state.
-func apply(
-	state: GSFpsState,
-	motor: GSFpsMotor,
-	delta: float
-) -> void:
-	if not _ready_ok or state == null or motor == null:
-		return
-
-	if _body != null:
-		# Yaw only (pitching would tilt the collider), in world space because the controller writes global_position;
-		# local rotation made a player parented under anything rotated face the wrong way.
-		_body.global_basis = Basis(Vector3.UP, deg_to_rad(state.yaw))
-
-	var target_eye := motor.eye_position(state).y - state.position.y
-
-	if _eye_height <= 0.0:
-		_eye_height = target_eye
-
-	# Exponential smoothing framed as a per-second rate, so the result does not
-	# change with the frame rate — a plain lerp by `response * delta` converges
-	# faster at 144 Hz than at 60, which makes a crouch feel different per machine.
-	var t := 1.0 - exp(-eye_response * delta)
-	_eye_height = lerpf(_eye_height, target_eye, t)
-
-	if smooth_step_up and step_smooth_time > 0.0:
-		_step_offset = move_toward(
-			_step_offset, 0.0, (1.0 / step_smooth_time) * delta
-		)
-	else:
-		_step_offset = 0.0
-
-	_sync_motion()
-	_motion.advance(state, delta)
-	_advance_bob(state, delta)
-
-	var eye := _eye_height - _step_offset + _motion.eye_drop() + _bob_offset.y
-	# The vertical component was being dropped, so a prediction correction that was
-	# mostly vertical — landing, a step, a lift — was applied to two axes out of
-	# three and the camera drifted away from the entity it belongs to.
-	eye += external_offset.y
-
-	if _head != null:
-		_head.position = Vector3(
-			external_offset.x + _bob_offset.x,
-			eye,
-			external_offset.z
-		)
-	else:
-		# No head node: the camera carries the eye height itself.
-		_camera.position = Vector3(_bob_offset.x, eye, 0.0)
-
-	_camera.rotation = Vector3(
-		deg_to_rad(state.pitch + _motion.pitch() + _bob_pitch + external_angles.x),
-		deg_to_rad(external_angles.y),
-		deg_to_rad(_motion.roll() + external_angles.z)
-	)
-
-	_apply_fov()
-
-
-## The exports above onto [member _motion], every frame because a game may change them any time.
-## Every [GSFpsViewMotion] field must be forwarded; one left out keeps the default with no way to change it.
-func _sync_motion() -> void:
-	_motion.strafe_roll = strafe_roll
-	_motion.strafe_roll_reference = strafe_roll_reference
-	_motion.strafe_roll_response = strafe_roll_response
-	_motion.slide_roll = slide_roll
-	_motion.wall_run_roll = wall_run_roll
-	_motion.wall_run_roll_response = wall_run_roll_response
-	_motion.wall_run_eye_shift = wall_run_eye_shift
-	_motion.wall_run_body_roll = wall_run_body_roll
-	_motion.wall_run_body_yaw = wall_run_body_yaw
-	_motion.wall_run_body_response = wall_run_body_response
-	_motion.landing_dip = landing_dip
-	_motion.landing_reference_speed = landing_reference_speed
-	_motion.landing_recovery = landing_recovery
-	_motion.fov_speed_gain = fov_speed_gain
-	_motion.fov_speed_reference = fov_speed_reference
-	_motion.fov_response = fov_response
-	_motion.slide_fov_gain = slide_fov_gain
-	_motion.wall_run_fov_gain = wall_run_fov_gain
-	_motion.landing_min_speed = landing_min_speed
-	_motion.landing_pitch = landing_pitch
-	_motion.landing_strength = landing_strength
-	_motion.fov_speed_floor = fov_speed_floor
-	_motion.roll_limit = roll_limit
+# native-twin: GSSimFpsView.apply
+func apply(state: GSFpsState, motor: GSFpsMotor, delta: float) -> void:
+	if _ready_ok and state != null and motor != null:
+		_native.call(&"apply", self, motor, state, delta)
 
 
 ## The wall-run roll as drawn this frame, in degrees. For a test or a HUD.
 func wall_roll() -> float:
-	return _motion.wall_roll()
-
-
-## Advances the walk cycle by distance travelled and writes the bob offsets.
-func _advance_bob(state: GSFpsState, delta: float) -> void:
-	if bob_amount <= 0.0:
-		_bob_offset = Vector3.ZERO
-		_bob_pitch = 0.0
-		return
-
-	# Grounded only. Bobbing in mid-air is the tell that the cycle is being driven by
-	# a timer rather than by walking.
-	if not state.is_grounded():
-		var settle := 1.0 - exp(-8.0 * delta)
-		_bob_offset = _bob_offset.lerp(Vector3.ZERO, settle)
-		_bob_pitch = lerpf(_bob_pitch, 0.0, settle)
-		return
-
-	_bob_phase += state.horizontal_speed() * delta * bob_cycles_per_metre * TAU
-	_bob_phase = fposmod(_bob_phase, TAU)
-
-	# The vertical component runs at twice the horizontal one: two footfalls per
-	# stride, one sway.
-	_bob_offset = Vector3(
-		sin(_bob_phase) * bob_amount * bob_sway,
-		-absf(sin(_bob_phase * 2.0)) * bob_amount,
-		0.0
-	)
-	_bob_pitch = sin(_bob_phase) * bob_amount * 8.0
+	return _native.call(&"cues").call(&"wall_roll")
 
 
 ## Kicks the view down. Connect to [signal GSFpsController.landed].
 ## A kick to the eye's velocity ([GSFpsViewMotion.note_landing]), so the eye dips and returns with no frame where it jumps.
 func note_landing(impact: float) -> void:
-	_sync_motion()
-	_motion.note_landing(impact)
-
-
-func _apply_fov() -> void:
-	var scale := clampf(external_fov_scale, 0.01, 1.0) if is_finite(external_fov_scale) else 1.0
-	_fov = base_fov + _motion.fov_added()
-	_camera.fov = _fov * scale
+	_native.call(&"note_landing", self, impact)
 
 
 ## Tells the view the simulation stepped up by [param height] metres.
 ## Called when a tick's vertical gain looks like a stair step; the view pays it back over [member step_smooth_time].
 func note_step_up(height: float) -> void:
-	if not smooth_step_up or height <= 0.0:
-		return
-	_step_offset = minf(_step_offset + height, 1.0)
+	if smooth_step_up and height > 0.0:
+		_native.call(&"note_step_up", height)
 
 
 ## Drops all smoothing. Call after a teleport or respawn, or the camera eases across the whole distance.
 func snap() -> void:
-	_eye_height = 0.0
-	_step_offset = 0.0
-	_fov = base_fov
 	external_offset = Vector3.ZERO
-	_motion.snap()
-	_bob_phase = 0.0
-	_bob_offset = Vector3.ZERO
-	_bob_pitch = 0.0
+	_native.call(&"snap")
 
 
 func camera() -> Camera3D:
@@ -370,15 +239,17 @@ func camera() -> Camera3D:
 
 
 func describe() -> Dictionary:
+	var cues: RefCounted = _native.call(&"cues")
+	var heights: Vector3 = _native.call(&"heights")
 	return {
 		"camera": _camera.name if _camera != null else "<none>",
 		"head": _head.name if _head != null else "<none>",
 		"body": _body.name if _body != null else "<none>",
-		"eye_height": "%.3f" % _eye_height,
-		"step_offset": "%.3f" % _step_offset,
-		"fov": "%.1f" % _fov,
-		"roll": "%.2f" % _motion.roll(),
-		"wall_roll": "%.2f" % _motion.wall_roll(),
-		"landing_dip": "%.3f" % _motion.eye_drop(),
-		"bob": "%.3f" % _bob_offset.y,
+		"eye_height": "%.3f" % heights.x,
+		"step_offset": "%.3f" % heights.y,
+		"fov": "%.1f" % (base_fov + float(cues.call(&"fov_added"))),
+		"roll": "%.2f" % cues.call(&"roll", roll_limit),
+		"wall_roll": "%.2f" % cues.call(&"wall_roll"),
+		"landing_dip": "%.3f" % cues.call(&"eye_drop"),
+		"bob": "%.3f" % heights.z,
 	}

@@ -93,16 +93,9 @@ var slide_fov_gain: float = 8.0
 ## Extra degrees while wall running, on top of the speed widening. 0 for none.
 var wall_run_fov_gain: float = 0.0
 
-var _roll_a: float = 0.0
-var _roll: float = 0.0
-var _wall_roll: float = 0.0
-var _eye_shift: Vector3 = Vector3.ZERO
-var _body_roll: float = 0.0
-var _body_yaw: float = 0.0
-var _dip: float = 0.0
-var _dip_velocity: float = 0.0
-var _fov_a: float = 0.0
-var _fov: float = 0.0
+## The eased half, `GSSimFpsViewMotion`: it reads the fields above whenever it moves on. A game's native
+## code may hold this and skip the calls below.
+var native: RefCounted = ClassDB.instantiate(&"GSSimFpsViewMotion")
 
 
 ## Sets this motion's amounts to [param picks] times the player's four scales, each 0 (off) to 2,
@@ -131,172 +124,73 @@ func apply_scales(picks: GSFpsViewMotion, landing: float, strafe: float, wall: f
 ## Moves every cue on by [param delta] seconds toward what [param state] asks for. Once a
 ## rendered frame, with the state as drawn (interpolated), never once a tick.
 func advance(state: GSFpsState, delta: float) -> void:
-	if state == null or not (delta > 0.0):
-		return
-
-	var right := GSFpsMotor.forward_for(state.yaw).cross(Vector3.UP)
-
-	# Strafe and slide roll: two stages, so it starts and stops gently.
-	var target := 0.0
-	if strafe_roll > 0.0 and strafe_roll_reference > 0.0:
-		var lateral := state.velocity.dot(right)
-		target = -clampf(lateral / strafe_roll_reference, -1.0, 1.0) * strafe_roll
-	if state.is_sliding():
-		target += slide_roll
-	var t := 1.0 - exp(-2.0 * strafe_roll_response * delta)
-	_roll_a = lerpf(_roll_a, target, t)
-	_roll = lerpf(_roll, _roll_a, t)
-
-	# The wall-run lean: positive away from the wall, negative toward it.
-	var wall := 0.0
-	if wall_run_roll != 0.0 and state.is_wall_running() and state.wall_normal != Vector3.ZERO:
-		wall = -state.wall_normal.dot(right) * wall_run_roll
-	_wall_roll = lerpf(_wall_roll, wall, 1.0 - exp(-wall_run_roll_response * delta))
-
-	var shift := Vector3.ZERO
-	if wall_run_eye_shift > 0.0 and state.is_wall_running() and state.wall_normal != Vector3.ZERO:
-		var away := Vector3(state.wall_normal.x, 0.0, state.wall_normal.z)
-		shift = away.normalized() * wall_run_eye_shift if away.length_squared() > 1e-8 else shift
-	_eye_shift = _eye_shift.lerp(shift, 1.0 - exp(-wall_run_roll_response * delta))
-
-	# The drawn body's pose on the wall: the same side and squareness as the camera's lean.
-	var body_side := 0.0
-	if state.is_wall_running() and state.wall_normal != Vector3.ZERO:
-		body_side = -state.wall_normal.dot(right)
-	var b := 1.0 - exp(-wall_run_body_response * delta)
-	_body_roll = lerpf(_body_roll, body_side * wall_run_body_roll, b)
-	_body_yaw = lerpf(_body_yaw, -body_side * wall_run_body_yaw, b)
-
-	_advance_dip(delta)
-
-	# The widening.
-	var widen := 0.0
-	if fov_speed_gain > 0.0 and fov_speed_reference > fov_speed_floor:
-		var ratio := clampf(
-			(state.horizontal_speed() - fov_speed_floor) / (fov_speed_reference - fov_speed_floor),
-			0.0, 1.0
-		)
-		widen = fov_speed_gain * ratio
-	if state.is_sliding():
-		widen += slide_fov_gain
-	if state.is_wall_running():
-		widen += wall_run_fov_gain
-	var f := 1.0 - exp(-2.0 * fov_response * delta)
-	_fov_a = lerpf(_fov_a, widen, f)
-	_fov = lerpf(_fov, _fov_a, f)
-
-
-## The spring's angular frequency: the deepest point a fifth of [member landing_recovery] in.
-func _omega() -> float:
-	return 5.0 / maxf(landing_recovery, 0.01)
-
-
-## A critically damped spring, solved exactly over [param delta]: x(t) = (x0 + (v0 + w x0) t)
-## e^(-w t). Exact rather than stepped, so a long frame neither overshoots nor rings.
-func _advance_dip(delta: float) -> void:
-	if landing_dip <= 0.0 or landing_recovery <= 0.0:
-		_dip = 0.0
-		_dip_velocity = 0.0
-		return
-	if _dip == 0.0 and _dip_velocity == 0.0:
-		return
-	var w := _omega()
-	var decay := exp(-w * delta)
-	var c := _dip_velocity + w * _dip
-	var x := (_dip + c * delta) * decay
-	_dip_velocity = (_dip_velocity - w * c * delta) * decay
-	_dip = x
-	if absf(_dip) < 0.0001 and absf(_dip_velocity) < 0.001:
-		_dip = 0.0
-		_dip_velocity = 0.0
+	native.advance(self, state, delta)
 
 
 ## A landing at [param impact] m/s downward. Connect to [signal GSFpsController.landed].
 ## Kicks the eye's velocity so the dip peaks at [member landing_dip] times the impact's weight.
 func note_landing(impact: float) -> void:
-	if landing_dip <= 0.0 or landing_recovery <= 0.0 or landing_strength <= 0.0:
-		return
-	var span := landing_reference_speed - landing_min_speed
-	if span <= 0.0:
-		return
-	var weight := clampf((absf(impact) - landing_min_speed) / span, 0.0, 1.0)
-	if weight <= 0.0:
-		return
-	# Peak of x(t) = v0 t e^(-w t) is v0 / (w e), at t = 1 / w.
-	var kick := -landing_dip * weight * maxf(landing_strength, 0.0) * _omega() * exp(1.0)
-	_dip_velocity = minf(_dip_velocity, kick)
+	native.note_landing(self, impact)
 
 
 ## Drops everything. After a teleport or a respawn.
 func snap() -> void:
-	_roll_a = 0.0
-	_roll = 0.0
-	_wall_roll = 0.0
-	_eye_shift = Vector3.ZERO
-	_body_roll = 0.0
-	_body_yaw = 0.0
-	_dip = 0.0
-	_dip_velocity = 0.0
-	_fov_a = 0.0
-	_fov = 0.0
+	native.snap()
 
 
 ## The camera's roll this frame, degrees (positive leans left): strafe, slide and wall run,
 ## bounded by [member roll_limit].
 func roll() -> float:
-	var total := _roll + _wall_roll
-	return clampf(total, -roll_limit, roll_limit) if roll_limit > 0.0 else total
+	return native.roll(roll_limit)
 
 
 ## The roll to give a drawn body, degrees about its forward axis (positive tips the head left,
 ## so a wall on the right gives a positive roll). Zero off a wall.
 func body_roll() -> float:
-	return _body_roll
+	return native.body_roll()
 
 
 ## The extra turn to give a drawn body, degrees about up (positive turns left), toward the wall.
 func body_yaw() -> float:
-	return _body_yaw
+	return native.body_yaw()
 
 
 ## The strafe and slide part of [method roll], degrees.
 func strafe_roll_now() -> float:
-	return _roll
+	return native.strafe_roll()
 
 
 ## World-space offset for the eye this frame, metres, away from the wall being run along.
 func eye_shift() -> Vector3:
-	return _eye_shift
+	return native.eye_shift()
 
 
 ## The wall-run lean as drawn this frame, degrees.
 func wall_roll() -> float:
-	return _wall_roll
+	return native.wall_roll()
 
 
 ## Metres to add to the eye's height this frame: 0 or below, the landing dip.
 func eye_drop() -> float:
-	return _dip
+	return native.eye_drop()
 
 
 ## Degrees to add to the view's pitch this frame (up positive): the landing nod.
 func pitch() -> float:
-	if landing_dip <= 0.0:
-		return 0.0
-	return landing_pitch * _dip / landing_dip
+	return native.pitch()
 
 
 ## Degrees to add to the camera's field of view this frame: the speed, slide and wall-run
 ## widening.
 func fov_added() -> float:
-	return _fov
+	return native.fov_added()
 
 
 func describe() -> Dictionary:
 	return {
 		"roll": "%.2f" % roll(),
-		"strafe_roll": "%.2f" % _roll,
-		"wall_roll": "%.2f" % _wall_roll,
-		"landing_dip": "%.3f" % _dip,
-		"fov_added": "%.2f" % _fov,
+		"strafe_roll": "%.2f" % strafe_roll_now(),
+		"wall_roll": "%.2f" % wall_roll(),
+		"landing_dip": "%.3f" % eye_drop(),
+		"fov_added": "%.2f" % fov_added(),
 	}

@@ -63,7 +63,6 @@ addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd::_tell::unported_gdsc
 addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd::lane_for::unported_gdscript	4
 addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd::rest::unported_gdscript	9
 addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd::walk::unported_gdscript	14
-addons/gs_player_controller/fp/nodes/gs_fps_wall_probe.gd::find::unported_gdscript	17
 addons/gs_player_controller/tp/core/gs_tps_tunables.gd::jump_speed::unported_gdscript	1
 addons/gs_player_controller/tp/core/gs_tps_tunables.gd::pitch_max_radians::unported_gdscript	1
 addons/gs_player_controller/tp/core/gs_tps_tunables.gd::pitch_min_radians::unported_gdscript	1

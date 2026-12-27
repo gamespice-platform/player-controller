@@ -453,30 +453,21 @@ func _widening_checks(frame: float) -> void:
 		"first frame %.3f, after two seconds %.2f degrees" % [first, widening.fov_added()])
 
 
-## GSFpsView forwards every field of the motion object, read by reflection.
+## GSFpsView exports every tuning field of the motion object, read by reflection: gs-sim reads them off the view by name.
 func _forwarding_checks() -> void:
 	# So a field added to GSFpsViewMotion and not to the view fails here instead of leaving a game stuck at the default.
-	# Armed: without the five forwards left out, this names landing_min_speed, landing_pitch, roll_limit, fov_speed_floor and wall_run_fov_gain.
 	var forwarding := GSFpsView.new()
 	var unforwarded := PackedStringArray()
 	var fields := 0
 	for property in GSFpsViewMotion.new().get_property_list():
 		var field := String(property.name)
-		if not (property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) or field.begins_with("_"):
+		if not (property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) or field.begins_with("_") or property.type != TYPE_FLOAT:
 			continue
 		fields += 1
 		if not field in forwarding:
-			unforwarded.append(field + " (no export)")
-			continue
-		forwarding.set(field, float(forwarding.get(field)) + 0.25)
-	forwarding._sync_motion()
-	for property in forwarding._motion.get_property_list():
-		var field := String(property.name)
-		if (property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) and not field.begins_with("_") \
-				and field in forwarding and forwarding._motion.get(field) != forwarding.get(field):
 			unforwarded.append(field)
-	_check(fields >= 18 and unforwarded.is_empty(), "GSFpsView exports and forwards every GSFpsViewMotion field",
-		"%d fields, not reaching the motion: %s" % [fields, ", ".join(unforwarded)])
+	_check(fields >= 18 and unforwarded.is_empty(), "GSFpsView exports every GSFpsViewMotion field",
+		"%d fields, not on the view: %s" % [fields, ", ".join(unforwarded)])
 	forwarding.free()
 
 
