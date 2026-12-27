@@ -279,8 +279,17 @@ func tick_one(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents,
 			controller.event_rows = null
 			return true
 		controller.event_rows = null
+	return tick_rest(batch, tick_number, events, delta, took, not offered)
+
+
+## What is left of [method tick_one] after a native call answered [param took] without [constant LANE_ENDED] (API 88).
+## [param offer] off: GameSpice Sim refused the row already.
+# native-twin: GSSimRosterTick.walk_row
+func tick_rest(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, delta: float, took: int, offer: bool) -> bool:
+	deltas[0] = delta
+	var controller := controllers[0]
 	if took == 0:
-		_begin_filled(batch, tick_number, not offered)
+		_begin_filled(batch, tick_number, offer)
 	var row := rows[0]
 	if row < 0:
 		return false
@@ -330,6 +339,19 @@ func _walk_native(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEve
 		place_rows += placed
 		place_moved += int(took & LANE_MOVED != 0)
 	return took
+
+
+## Counts the rows of one [code]GSSimRosterLanes.run[/code] (API 88): [param begun] taken, [param ended] of them to the end.
+# hot-script: counters beside the native call
+static func count_lanes(begun: int, ended: int, placed: int, moved: int) -> void:
+	roster_begins += begun
+	native_begins += begun
+	roster_ends += ended
+	native_ends += ended
+	native_lanes += ended
+	place_calls += placed
+	place_rows += placed
+	place_moved += moved
 
 
 ## [method tick_filled]'s first loop: [method GSFpsController.begin_tick] and [method GSFpsMotorBatch.add] of every row in order,

@@ -62,11 +62,7 @@ func walk(controller: GSFpsController, tick_number: int, delta: float) -> bool:
 			or controller.event_rows != null or not controller._started
 			or controller.drive == GSFpsController.Drive.REMOTE or controller.motor.get_script() != GSFpsMotor):
 		return false
-	var id := controller.get_instance_id()
-	var lane: Batch = _lanes.get(id)
-	if lane == null and not _lanes.has(id):
-		_open(controller, id)
-		lane = _lanes[id]
+	var lane := lane_for(controller)
 	if lane == null:
 		return false
 	_busy = true
@@ -74,7 +70,23 @@ func walk(controller: GSFpsController, tick_number: int, delta: float) -> bool:
 		controller._on_pre_simulate(tick_number, delta)
 	# After the hook: it may have moved what the motor stands on.
 	var _started := _motors.start(delta)
-	var ticked := lane.tick_one(_motors, tick_number, _events, delta)
+	_tell(controller, lane, lane.tick_one(_motors, tick_number, _events, delta), tick_number, delta)
+	_busy = false
+	return true
+
+
+## The lane of [param controller], opened on its first tick; null when its script keeps its own tick (API 88).
+# hot-script: once per player joining, for the native rows
+func lane_for(controller: GSFpsController) -> Batch:
+	var id := controller.get_instance_id()
+	if not _lanes.has(id):
+		_open(controller, id)
+	return _lanes[id]
+
+
+## A walked tick's edges, hooks and [signal GSFpsController.simulated], in [method GSFpsController.simulate_tick]'s order.
+# hot-script: signals and hooks that scripts listen to; moved out of tick unchanged
+func _tell(controller: GSFpsController, lane: Batch, ticked: bool, tick_number: int, delta: float) -> void:
 	walked += 1
 	if _events.row_count > 0:
 		if lane.hooked:
@@ -85,8 +97,20 @@ func walk(controller: GSFpsController, tick_number: int, delta: float) -> bool:
 	if lane.hooked:
 		controller._on_post_simulate(tick_number, delta)
 		controller.simulated.emit(tick_number, controller.state)
-	_busy = false
-	return true
+
+
+## The script's part of a row [code]GSSimRosterLanes.run[/code] does not end (API 88): [param took] is
+## [code]walk_row[/code]'s answer, -1 for a controller that keeps its own tick. The batch is left started and empty.
+func rest(controller: GSFpsController, took: int, tick_number: int, delta: float) -> void:
+	if took < 0:
+		_busy = false
+		var _walked := tick(controller, tick_number, delta)
+		_busy = true
+	else:
+		var lane := lane_for(controller)
+		var ticked := took & Batch.LANE_ENDED != 0 or lane.tick_rest(_motors, tick_number, _events, delta, took, false)
+		_tell(controller, lane, ticked, tick_number, delta)
+	var _started := _motors.start(delta)
 
 
 func _own_tick(controller: GSFpsController, tick_number: int, delta: float) -> bool:

@@ -107,6 +107,30 @@ func end_view() -> void:
 	_opened = _Open.NOTHING
 
 
+## The gs-sim object that rewinds for this view, ready for a player loop that calls it itself
+## ([code]fp/nodes/gs_fps_roster_rows.gd[/code], API 88); null when a script must rewind ([method begin_view], [method around]).
+# hot-script: once a tick for all players, not per player
+func native_view() -> RefCounted:
+	_take_native()
+	if _native == null or get_script() != GSPlayerHullView or not _native_rewinds():
+		return null
+	if rewind.is_rewound():
+		var _undone := rewind.restore()
+	_check_grid()
+	return _native
+
+
+## Counts what [method native_view]'s object did for a player loop, as [method around] would have (API 88).
+# hot-script: once a tick, totals only
+func count_native(moved: int, ring: int, missed: int, teleported: int, unsent: int) -> void:
+	rewind.moved_total += moved
+	counts["ring"] += ring
+	counts["teleport"] += teleported
+	counts["none"] += unsent
+	for _i in missed:
+		_miss()
+
+
 ## Whether the rewind is still this view's own, unreplaced, so gs-sim may answer for it.
 func _native_rewinds() -> bool:
 	return is_server and rewind.get_script() == GSPlayerHullRewind and rewind.feet_fn == _own_feet_fn and rewind.snap_fn == _own_snap_fn

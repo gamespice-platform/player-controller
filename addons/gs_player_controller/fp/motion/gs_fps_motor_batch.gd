@@ -274,6 +274,18 @@ func count_lane(body_opened: bool, ran: bool) -> void:
 		finish_runs += 1
 
 
+## [method count_lane] of [param begun] rows at once, [param bodies_opened] with their body opened and [param ran] run (API 88).
+# hot-script: counters beside the native call
+func count_lanes(begun: int, bodies_opened: int, ran: int) -> void:
+	steady += begun
+	opened += bodies_opened
+	runs += ran
+	rows += ran
+	cols_runs += ran
+	state_runs += ran
+	finish_runs += ran
+
+
 ## How GameSpice Sim may start and end this loop's steady rows itself (the ROSTER_ bits), -1 when it may not (API 76).
 func roster_flags() -> int:
 	if not (_use_steady and _use_finish and _meta_len == 4):
