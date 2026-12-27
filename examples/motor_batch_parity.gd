@@ -305,7 +305,9 @@ func _batch_runs() -> void:
 			_check(first < 0, label + ": every one of %d ticks identical for every player%s" % [BATCH_TICKS, "" if first < 0 else " (first differs at tick %d)" % first])
 			_check(a["counters"] == b["counters"], label + ": the same motor and hull counters" + _counter_diff(a["counters"], b["counters"]))
 			_check(a["native_ticks"] == b["native_ticks"], label + ": as many native ticks (%d, batched %d)" % [a["native_ticks"], b["native_ticks"]])
-			_check(a["script_gathers"] == b["script_gathers"], label + ": as many script gathers")
+			# A script tick asks the game for the hulls to stand up under them; a batched row asks them in GameSpice Sim.
+			var fewer: bool = GSFpsHullBody.stand_bit != 0 and b["script_gathers"] < a["script_gathers"]
+			_check(fewer or a["script_gathers"] == b["script_gathers"], label + ": no more script gathers (%d batched, %d alone)" % [b["script_gathers"], a["script_gathers"]])
 			_check(a["blocks"] > 0, label + ": the players do walk into each other")
 			_check(batch.rows > BATCH_TICKS * 5 and batch.runs * 2 < batch.rows, label + ": most ticks ran in the batch, several a call")
 			_check(batch.stale > 0 and batch.retakes > batch.stale, label + ": the push, the teleport and the death took rows back")

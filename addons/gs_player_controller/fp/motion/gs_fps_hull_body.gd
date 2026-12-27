@@ -10,6 +10,11 @@ const HULL_ID_BASE := 1 << 24
 ## Sweeps stopped by a hull rather than the world, for tests and tuning.
 static var hull_stops: int = 0
 
+## GameSpice Sim's stand-up test against a hull list and its batch row bit (API 89): a walker's head meets the hulls
+## resting on its own. Null and 0 without a library that has them (GameSpice Sim 153).
+static var stand: Object = ClassDB.instantiate(&"GSSimMotorBatch") if ClassDB.class_has_method(&"GSSimMotorBatch", &"hull_above") else null
+static var stand_bit: int = stand.stand_hulls() if stand != null else 0
+
 var inner: GSFpsBody = null
 var hulls_fn: Callable = Callable()
 

@@ -77,3 +77,50 @@ func _test_hull_view() -> void:
 	_check(GSPlayerHullView.bracket_for(100, Vector2i(60, 62), 4, 2) == [-1, 0], "a back that does not fit its bits is left out, not wrapped")
 	_check(GSPlayerHullView.bracket_for(100, Vector2i(-1, -1), 4, 2) == [-1, 0], "no bracket stays none")
 	_done()
+
+
+## Standing up under another player's hull: crouched players hold it, a hull beside them does not.
+func _test_hull_stand() -> void:
+	_section("hull body: no standing up into the player resting on top")
+	if GSFpsHullBody.stand == null:
+		for _i in 4:
+			_check(true, "skipped: GameSpice Sim 153 answers the hull half of a stand-up")
+		_done()
+		return
+	var t := GSFpsTunables.new()
+	var low := t.height_at(1.0)
+	var over: Array = [AABB(Vector3(-0.4, low + 0.01, -0.4), Vector3(0.8, 1.8, 0.8))]
+	var beside: Array = [AABB(Vector3(0.9, 0.0, -0.4), Vector3(0.8, 1.8, 0.8))]
+	var boxes: Array = []
+	var body := GSFpsHullBody.new()
+	var _wrapped := body.wrap(GSFpsFlatBody.with_floor(0.0), func() -> Array: return boxes)
+	var motor := GSFpsMotor.new(t, body)
+	var s := GSFpsState.new()
+	s.position = Vector3.ZERO
+	var crouch := GSFpsCommand.new()
+	crouch.buttons = GSFpsCommand.BUTTON_CROUCH
+	for _i in 60:
+		motor.simulate(s, crouch, STEP)
+	_check(s.crouch_fraction >= 1.0, "crouched all the way", "%.2f" % s.crouch_fraction)
+	boxes.assign(over)
+	for _i in 60:
+		motor.simulate(s, GSFpsCommand.new(), STEP)
+	_check(s.crouch_fraction >= 0.99 and s.position.y > -0.01,
+		"with a player resting on top the crouch holds, and nobody is pushed through the floor",
+		"crouch %.2f, y %.3f" % [s.crouch_fraction, s.position.y])
+	boxes.assign(beside)
+	for _i in 60:
+		motor.simulate(s, GSFpsCommand.new(), STEP)
+	_check(s.crouch_fraction <= 0.0, "once they are gone, a player beside does not hold it", "%.2f" % s.crouch_fraction)
+	for _i in 60:
+		motor.simulate(s, crouch, STEP)
+	boxes.assign([])
+	# Batched: a player who arrives on top between the add and this player's turn holds the crouch, as unbatched.
+	var batch := GSFpsMotorBatch.new()
+	var held := batch.start(STEP)
+	var row := batch.add(motor, s, GSFpsCommand.new())
+	boxes.assign(over)
+	var _told := batch.finish(row)
+	_check(held and s.crouch_fraction >= 1.0, "a batched tick tests the stand-up at the player's turn, not at the add",
+		"crouch %.2f" % s.crouch_fraction)
+	_done()

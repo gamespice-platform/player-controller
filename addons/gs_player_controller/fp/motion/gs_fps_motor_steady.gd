@@ -80,7 +80,7 @@ func batch_steady(
 	if rest and (not _rest_native or idle_fast_path and buttons == 0 and move == Vector2.ZERO):
 		return false
 	var at := row * meta_len
-	var bits := 4 | ROW_CROUCH | ROW_FILL
+	var bits := 4 | ROW_CROUCH | ROW_FILL | GSFpsHullBody.stand_bit
 	batch_body = body.native_batch_open(meta, at) if GSFpsMotorBatch.opens_bodies else null
 	if batch_body != null:
 		bits |= ROW_BODY

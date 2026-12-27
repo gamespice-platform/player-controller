@@ -79,14 +79,14 @@ func batch_prepare(
 	if profile:
 		_lap(0)
 	var y_before_crouch := state._f[1]
-	# A row of run_states may leave the crouch to GameSpice Sim (row bit ROW_CROUCH, API 48); every other end runs it here.
-	_crouch_pending = batch_crouch and batch_states and row_len != 55 and not profile
+	# A row of run_states may leave the crouch to GameSpice Sim (row bit ROW_CROUCH, API 48). A stand-up under hulls waits for the player's turn.
+	_crouch_pending = (batch_crouch and batch_states and row_len != 55 or GSFpsHullBody.stand_bit != 0 and state.crouch_fraction > 0.0) and not profile
 	if not _crouch_pending:
 		_update_crouch(state, command, delta)
 	if profile:
 		_lap(1)
 	# A walker that may take the idle path asks the world its own way: left to the single tick.
-	if profile or (idle_fast_path and _rest_valid and command.move == Vector2.ZERO and command.buttons == 0):
+	if profile or _crouch_pending and not (batch_crouch and batch_states and row_len != 55) or (idle_fast_path and _rest_valid and command.move == Vector2.ZERO and command.buttons == 0):
 		return _batch_defer(state, command, delta)
 	var tick_tun := _native_tick_tun(state)
 	if (
@@ -107,7 +107,7 @@ func batch_prepare(
 		# The row's columns are then the ones the controller's tick-end compares with, so the batch may say what changed.
 		var at13 := row * row_len + 1
 		if _crouch_pending:
-			input[at13] = int(input[at13]) | ROW_CROUCH
+			input[at13] = int(input[at13]) | ROW_CROUCH | GSFpsHullBody.stand_bit
 		# The native crouch's events compare with the columns before it; a script crouch must not have moved the player.
 		if (
 			batch_states and batch_events_allowed and batch_clocks != 0
@@ -238,8 +238,8 @@ func _batch_settle(state: GSFpsState, command: GSFpsCommand, delta: float) -> vo
 		batch_clocks = 0
 
 
+## A crouch left pending stays so: [method batch_resume] runs it at the player's turn, against the hulls of that moment.
 func _batch_defer(state: GSFpsState, command: GSFpsCommand, delta: float) -> int:
-	batch_crouch_now(state, command, delta)
 	_batch_settle(state, command, delta)
 	return BATCH_DEFER
 

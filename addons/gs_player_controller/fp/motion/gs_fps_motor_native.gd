@@ -656,6 +656,8 @@ var batch_states := false
 ## GameSpice Sim (row bit [constant ROW_CROUCH]); the crouch is then run natively at the row's turn, or by
 ## [method batch_crouch_now] on every other end.
 var batch_crouch := false
+## The row bit [method GSFpsHullBody.stand_bit] names, read by GameSpice Sim's roster walk for the rows it fills itself.
+var batch_stand_hulls: int = GSFpsHullBody.stand_bit
 ## Set by [GSFpsMotorBatch] before [method batch_prepare] (API 62): a [member batch_states] row leaves its height to
 ## GameSpice Sim (row bit [constant ROW_FILL]), which takes it from the resident row's crouch fraction and answers the
 ## command's yaw, so [method batch_apply_cols] keeps the state's columns as they come.

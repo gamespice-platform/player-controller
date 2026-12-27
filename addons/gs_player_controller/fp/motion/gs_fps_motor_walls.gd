@@ -721,7 +721,7 @@ func _update_crouch(
 	var height := tunables.height_at(next)
 	var probe := _capsule_centre(_position_for_crouch(state, next, airborne), height)
 
-	if body.overlaps(probe, height, tunables.radius):
+	if body.overlaps(probe, height, tunables.radius) or (body is GSFpsHullBody and GSFpsHullBody.stand != null and GSFpsHullBody.stand.hull_above(body._hull_list(), probe, height, tunables.radius)):
 		# Blocked. Hold at the current fraction and try again next tick; the player
 		# is under something and standing would put them inside it.
 		return
