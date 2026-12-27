@@ -196,7 +196,7 @@ func _update_wall_run(
 	if state.mode != GSFpsState.Mode.AIR or state.wall_run_cooldown_left > 0.0:
 		return
 
-	if state.time_since_grounded < WALL_ENTRY_MIN_AIR:
+	if state.time_since_grounded < WALL_ENTRY_MIN_AIR or (tunables.wall_run_requires_sprint and not (command.is_pressed(GSFpsCommand.BUTTON_SPRINT) and state.time_since_grounded >= 1000.0)):
 		return
 
 	if tunables.wall_run_requires_forward and command.move.y <= 0.0:
@@ -230,8 +230,10 @@ func _update_wall_run(
 
 
 ## Seconds off the ground before a run may start: a step, kerb or slope bump that flickers the
-## mode to AIR for a tick while walking beside a wall must not attach. A jump sets it to 1000.
+## mode to AIR for a tick while walking beside a wall must not attach. A jump sets it to 1000, the
+## clock's cap: [member GSFpsTunables.wall_run_requires_sprint] tells a jumped air by it.
 const WALL_ENTRY_MIN_AIR := 0.08
+
 const WALL_PROBE_STEP := 0.25
 const WALL_PROBE_STANDOFF := 0.12
 const WALL_PROBE_RADIUS := 0.05
@@ -334,7 +336,7 @@ func _end_wall_run(state: GSFpsState) -> void:
 
 ## A jump press in the air beside a wall starts a run: the heading is turned along the wall at
 ## the horizontal speed the player had, and the press is spent. Returns whether it started one.
-func _try_jump_run(state: GSFpsState, wall: GSFpsBody.Hit) -> bool:
+func _try_jump_run(state: GSFpsState, command: GSFpsCommand, wall: GSFpsBody.Hit) -> bool:
 	if not (tunables.wall_run_enabled and tunables.wall_run_on_jump) or wall == null:
 		return false
 
@@ -347,7 +349,7 @@ func _try_jump_run(state: GSFpsState, wall: GSFpsBody.Hit) -> bool:
 	if state.wall_run_cooldown_left > 0.0 or _effects.deny_move or _effects.deny_jump:
 		return false
 
-	if state.time_since_grounded < WALL_ENTRY_MIN_AIR:
+	if state.time_since_grounded < WALL_ENTRY_MIN_AIR or (tunables.wall_run_requires_sprint and not (command.is_pressed(GSFpsCommand.BUTTON_SPRINT) and state.time_since_grounded >= 1000.0)):
 		return false
 
 	if state.time_since_jump_pressed > tunables.jump_buffer_time:
@@ -390,7 +392,7 @@ func _try_auto_run(state: GSFpsState, command: GSFpsCommand, wall: GSFpsBody.Hit
 	if state.wall_run_cooldown_left > 0.0 or _effects.deny_move:
 		return
 
-	if state.time_since_grounded < WALL_ENTRY_MIN_AIR:
+	if state.time_since_grounded < WALL_ENTRY_MIN_AIR or (tunables.wall_run_requires_sprint and not (command.is_pressed(GSFpsCommand.BUTTON_SPRINT) and state.time_since_grounded >= 1000.0)):
 		return
 
 	if tunables.wall_run_requires_forward and command.move.y <= 0.0:

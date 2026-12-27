@@ -158,7 +158,7 @@ func _native_full_tun(tun: PackedFloat64Array) -> PackedFloat64Array:
 		t.friction, t.slide_friction, t.accelerate, t.slide_accelerate,
 		t.wall_run_enabled, t.wall_jump_enabled, t.wall_run_auto, t.wall_run_on_jump, t.wall_run_jump_min_speed,
 		t.wall_run_min_speed, t.wall_max_angle_from_vertical, t.wall_reach, t.wall_run_max_time,
-		t.wall_run_end_speed, t.wall_run_requires_forward, t.wall_run_max_fall_speed,
+		t.wall_run_end_speed, int(t.wall_run_requires_forward) | int(t.wall_run_requires_sprint) << 1, t.wall_run_max_fall_speed,  # entry rules: bit 0 forward, bit 1 sprint
 		t.wall_run_max_approach_angle, t.wall_run_min_height, t.wall_run_min_length, t.wall_run_cooldown,
 		t.wall_run_jump_max_angle, t.wall_run_turn_view, t.wall_run_turn_view_max_angle,
 		t.wall_jump_max_per_wall, t.wall_jump_max_per_air, t.wall_jump_look_blend, t.wall_jump_push_speed,

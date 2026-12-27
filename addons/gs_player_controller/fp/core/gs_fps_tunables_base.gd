@@ -531,6 +531,15 @@ var revision: int = 0
 			wall_run_requires_forward = value
 			revision += 1
 
+## Whether a run starts only with sprint held, in air that a jump, wall jump or launch
+## began. Walking or running off a ledge, a stair or a slope then starts none. Only the
+## start: a run in progress does not need sprint.
+@export var wall_run_requires_sprint: bool = false:
+	set(value):
+		if wall_run_requires_sprint != value:
+			wall_run_requires_sprint = value
+			revision += 1
+
 ## Whether a jump press in the air beside a wall STARTS a run (the heading turns along the
 ## wall, at the speed the player had), and a second press leaves it by the wall jump.
 ## Needs [member wall_run_enabled]. Off by default.

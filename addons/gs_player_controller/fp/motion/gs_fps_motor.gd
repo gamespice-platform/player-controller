@@ -363,7 +363,7 @@ func _simulate_tail(state: GSFpsState, command: GSFpsCommand, delta: float, crou
 		_lap(4)
 	var wall := _wall_contact(state, command)
 	var wall_jumped := false
-	if not jumped and not _try_jump_run(state, wall):
+	if not jumped and not _try_jump_run(state, command, wall):
 		wall_jumped = _try_wall_jump(state, command, wall)
 		if not wall_jumped and not jumped:
 			_try_auto_run(state, command, wall)

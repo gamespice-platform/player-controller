@@ -87,6 +87,20 @@ func _wall_run_entry_refusals(t: GSFpsTunables) -> void:
 	idle_motor.simulate(idle, _command(0.0, 0.0, 0.0), STEP)
 	_check(not idle.is_wall_running(), "and forward held")
 
+	# With wall_run_requires_sprint: sprint held, and air that a jump began.
+	var strict := t.duplicate() as GSFpsTunables
+	strict.wall_run_requires_sprint = true
+	for row: Array in [[0.5, true, false, "walked off a ledge, sprinting"],
+			[1000.0, false, false, "jumped without sprint"], [1000.0, true, true, "jumped while sprinting"]]:
+		var rule_motor := _motor(strict, _wall_world())
+		var mover := _beside_wall(9.0)
+		mover.time_since_grounded = row[0]
+		var command := _command(1.0, 0.0, 0.0)
+		command.set_button(GSFpsCommand.BUTTON_SPRINT, row[1])
+		rule_motor.simulate(mover, command, STEP)
+		_check(mover.is_wall_running() == row[2], "with sprint required, %s %s" % [
+			row[3], "starts a run" if row[2] else "starts none"])
+
 	# Head-on is not a run, however fast.
 	var head_on_motor := _motor(t, _wall_world())
 	var head_on := _beside_wall(0.0)
