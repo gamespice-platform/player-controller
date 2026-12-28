@@ -125,7 +125,7 @@ func _course(native: bool) -> Dictionary:
 				nodes[i].global_position, controllers[i].motor.max_speed_scale]))
 		view.record(t, feet)
 	var out := {"log": log_rows.duplicate(), "states": states, "counts": view.counts.duplicate(), "ring": view.counts["ring"],
-		"moved": view.rewind.moved_total, "native": Rows.native_rows - counted[0], "script": Rows.script_rows - counted[1]}
+		"moved": view.moved_total, "native": Rows.native_rows - counted[0], "script": Rows.script_rows - counted[1]}
 	world.queue_free()
 	await get_tree().process_frame
 	return out

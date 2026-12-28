@@ -8,7 +8,7 @@ extends RefCounted
 signal changed
 
 const CVAR_SOLID := "mp_solidplayers"
-## `mp_solidplayers_unlag`: 1 lets [GSPlayerHullRewind] move the other players' hulls back to where the mover's screen
+## `mp_solidplayers_unlag`: 1 lets [GSPlayerHullView] move the other players' hulls back to where the mover's screen
 ## drew them while it steps; 0 (default) collides with the present. Read on every machine, replicated.
 const CVAR_UNLAG := "mp_solidplayers_unlag"
 
@@ -25,7 +25,7 @@ var solid: bool = true:
 ## is the family's answer. `mp_solidplayers` 0 overrules it: nobody blocks.
 var pair_fn: Callable = Callable()
 
-## Whether a mover's step meets the others' hulls where its view had them ([GSPlayerHullRewind]); only matters
+## Whether a mover's step meets the others' hulls where its view had them ([GSPlayerHullView]); only matters
 ## while [member solid]. Off by default: it costs two transform writes per other hull per mover per tick.
 var unlag: bool = false:
 	set(value):

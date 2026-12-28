@@ -31,9 +31,6 @@ var oracle: Callable = Callable()
 ## began. It may change the state; a non-zero answer ends the step.
 var mechanics: Callable = Callable()
 
-## Whether [method advance] may run ticks natively once [method set_ahead] was told the course. The operator switch.
-static var native_enabled: bool = true
-
 var _ahead: _Ahead = null
 ## [member oracle] and [member mechanics] as [method set_ahead] was told them: a callable set later is a rule it does not know.
 var _told_oracle: Callable = Callable()
@@ -116,7 +113,7 @@ func advance(state: GSFpsState, policy: Object, ticks: int, first: int, held: in
 ## Whether the course and the volumes are still those [method set_ahead] was told.
 # hot-script: one comparison
 func _told() -> bool:
-	return _ahead != null and native_enabled and oracle == _told_oracle and mechanics == _told_mechanics
+	return _ahead != null and oracle == _told_oracle and mechanics == _told_mechanics
 
 
 ## A surf pilot that decides and looks ahead in GameSpice Sim ([code]GSSimSurfPilot[/code]) for one ride on this

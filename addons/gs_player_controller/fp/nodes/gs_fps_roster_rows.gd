@@ -95,7 +95,7 @@ func forget() -> void:
 # hot-script: one native call a tick for the whole loop
 func tick(tick_number: int, delta: float) -> PackedInt64Array:
 	if _hulls():
-		_loop.call(&"set_view", view.native_view(), bodies, view.snap_fn, view.teleport_cut, view.rewind.reach)  # perf-lint: allow dynamic_call gs-sim class, reached by name; once a tick
+		_loop.call(&"set_view", view.native_view(), bodies, view.snap_fn, view.teleport_cut, view.reach)  # perf-lint: allow dynamic_call gs-sim class, reached by name; once a tick
 	else:
 		_loop.call(&"clear_view")  # perf-lint: allow dynamic_call gs-sim class, reached by name; once a tick
 	var motors := _walk._motors

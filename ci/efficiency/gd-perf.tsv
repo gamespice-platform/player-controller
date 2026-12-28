@@ -3,8 +3,6 @@
 addons/gs_player_controller/core/gs_player_body_rules.gd::apply_exceptions::untyped_array	2
 addons/gs_player_controller/core/gs_player_body_rules.gd::bind_cvars::untyped_array	2
 addons/gs_player_controller/core/gs_player_body_rules.gd::describe::untyped_array	1
-addons/gs_player_controller/core/gs_player_hull_rewind.gd::around::untyped_array	1
-addons/gs_player_controller/core/gs_player_hull_rewind.gd::rewind::untyped_array	1
 addons/gs_player_controller/core/gs_player_hull_view.gd::<members>::untyped_array	2
 addons/gs_player_controller/core/gs_player_hull_view.gd::around::untyped_array	1
 addons/gs_player_controller/core/gs_player_hull_view.gd::bracket_for::untyped_array	1

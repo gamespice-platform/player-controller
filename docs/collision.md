@@ -78,11 +78,11 @@ The measurement that finds this class of bug is **penetration, not speed**: a pl
 
 `mp_solidplayers` is all or nothing. gs-team's `mp_teamblock` / `mp_enemyblock` need a pair at a time (teammates walk through each other, enemies stop), so `GSPlayerBodyRules.pair_fn` answers per pair and `apply_exceptions` gives each controller the RIDs of the bodies it passes through (`GSFpsController.set_extra_excludes`, added to the body's own collider in `exclude`). An exclusion is the one thing both the sweep and every rest, overlap and ground question honour, which a mask or a pass-out layer is not, and it needs no layer per team. It must be symmetric and applied on every machine (the rules and their requests are replicated cvars), or the client predicts a wall the server walks through. Order of effect: `mp_solidplayers` 0, nobody blocks; 1, `pair_fn` decides; a game whose body is analytic (game-fatal-contact) filters its hull list with `body_rules.blocks(a, b)` instead.
 
-## Lag-compensated hulls for physics-capsule players (`GSPlayerHullRewind`)
+## Lag-compensated hulls for physics-capsule players (`GSPlayerHullView`)
 
-A game whose players block through `apply_hull` (a real capsule on every machine) predicts a bump against the remote hull where the client's physics server has it: the interpolated, drawn position, behind the server's by the view lag. The server moves the mover against the present. Every bump with a moving player is then a correction, and the faster the other player, the bigger. game-fatal-contact fixes this for its analytic hulls by colliding at the mover's view tick on both ends (`FcGame.solid_hulls_for`); `GSPlayerHullRewind` is the same rule for physics capsules.
+A game whose players block through `apply_hull` (a real capsule on every machine) predicts a bump against the remote hull where the client's physics server has it: the interpolated, drawn position, behind the server's by the view lag. The server moves the mover against the present. Every bump with a moving player is then a correction, and the faster the other player, the bigger. game-fatal-contact fixes this for its analytic hulls by colliding at the mover's view tick on both ends (`FcGame.solid_hulls_for`); `GSPlayerHullView` is the same rule for physics capsules.
 
-- **Per mover, rewind the others' hull bodies.** `rewind.around(body_rules, mover_key, bodies, tick, work, mover_feet)` moves each other player's hull body (`PhysicsServer3D.body_set_state` on its transform, never the node) to what the game's `feet_fn(mover, other, tick) -> Vector3 | null` answers, runs `work` (the mover's motor step), and puts them back. The answer comes from the server's per-tick history and, on the client, from the interpolator at the same view tick (GameSpice Net's `value_between` over the snapshot bracket the command names, API 15). Null leaves that hull where it stands.
+- **Per mover, rewind the others' hull bodies.** `view.around(body_rules, mover_key, bodies, tick, work, mover_feet)` moves each other player's hull body (`PhysicsServer3D.body_set_state` on its transform, never the node) to where the mover's view had it, runs `work` (the mover's motor step), and puts them back. The answer comes from the server's per-tick ring and, on the client, from the interpolator at the same view tick (GameSpice Net's `value_between` over the snapshot bracket the command names, API 15). Null leaves that hull where it stands.
 - **Off by default, behind the replicated cvar `mp_solidplayers_unlag`** (`GSPlayerBodyRules.unlag`, carried by `bind_cvars` and `follow_cvars`), read on every machine like `mp_solidplayers`; `mp_solidplayers 0` overrules it.
 - **Still the game's to do:** the command must carry the view lag and the snapshot bracket, memoised per tick so every copy of a command says the same thing. Set `snap_fn` to the wire grid of the replicated position (`GSNetVar.wire_value`), because half a centimetre is a contact.
 - **Cost:** N players each move N-1 bodies twice a tick, N² transform writes, and a broadphase update each time. Acceptable for a dozen players, not for a hundred; `reach` (a box around the mover's feet, then or now) bounds it.
@@ -91,7 +91,7 @@ A game whose players block through `apply_hull` (a real capsule on every machine
 
 ### Sharing the view (`GSPlayerHullView`)
 
-The ring, the resolve rule and the client's fill are the same in every game, so they live in `GSPlayerHullView` (API 35); `view.rewind` is the `GSPlayerHullRewind` it feeds and `view.around(rules, mover, bodies, tick, work)` replaces `rewind.around`. A game supplies:
+The ring, the resolve rule and the client's fill are the same in every game, so they live in `GSPlayerHullView` (API 35). A game supplies:
 
 | Piece | What |
 | --- | --- |
@@ -104,6 +104,6 @@ Set `is_server` and `capacity` (`max_rewind_sec * tick_rate` plus a few ticks). 
 
 Answers that cannot be given (no view, a tick the ring dropped, a teleport over `teleport_cut` inside the pair) return null, which leaves that hull where it stands; `counts` tallies each kind and a miss warns every 256th time. Tested in `movement_selftest` ("hull view").
 
-With gs-sim's library loaded, a server's ring and hull writes run in `GSSimHullView`, one call per mover with the same answers. `set_wire_grid(minimum, maximum, bits)` after setting `snap_fn` also spares the call of `snap_fn` per hull. While `work` runs, `rewind.is_rewound()` is false: the native side holds the hulls. A subclass that overrides the view's methods, or a game that replaces `rewind` or its callables, runs in script.
+The ring, the resolve and the hull writes run in gs-sim's `GSSimHullView`, one call per mover; without the library no hull is rewound and every mover meets the present. `set_wire_grid(minimum, maximum, bits)` after setting `snap_fn` also spares the call of `snap_fn` per hull. On a client the native side asks `client_fn` once per hull.
 
-A loop that would bind a Callable per mover calls `view.begin_view(rules, mover, bodies, tick)`, its work and `view.end_view()` instead (API 79); when `begin_view` answers false (a subclass) it calls `around`.
+A loop that would bind a Callable per mover calls `view.begin_view(rules, mover, bodies, tick)`, its work and `view.end_view()` instead (API 79).

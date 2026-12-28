@@ -2,23 +2,13 @@
 # Baselines only shrink: scripts/<gate> --update lowers or drops entries and refuses to add.
 addons/gs_player_controller/core/gs_player_body_rules.gd::blocks::hot_gdscript	1
 addons/gs_player_controller/core/gs_player_body_rules.gd::mask::hot_gdscript	1
-addons/gs_player_controller/core/gs_player_hull_rewind.gd::_far::hot_gdscript	2
-addons/gs_player_controller/core/gs_player_hull_rewind.gd::around::hot_gdscript	6
-addons/gs_player_controller/core/gs_player_hull_rewind.gd::is_rewound::hot_gdscript	1
-addons/gs_player_controller/core/gs_player_hull_rewind.gd::restore::hot_gdscript	6
-addons/gs_player_controller/core/gs_player_hull_rewind.gd::rewind::hot_gdscript	29
 addons/gs_player_controller/core/gs_player_hull_view.gd::_check_grid::hot_gdscript	3
 addons/gs_player_controller/core/gs_player_hull_view.gd::_miss::hot_gdscript	4
-addons/gs_player_controller/core/gs_player_hull_view.gd::_native_rewinds::hot_gdscript	1
-addons/gs_player_controller/core/gs_player_hull_view.gd::_rewind_native::hot_gdscript	15
-addons/gs_player_controller/core/gs_player_hull_view.gd::_snap::hot_gdscript	1
 addons/gs_player_controller/core/gs_player_hull_view.gd::_take_native::hot_gdscript	5
-addons/gs_player_controller/core/gs_player_hull_view.gd::_teleported::hot_gdscript	2
 addons/gs_player_controller/core/gs_player_hull_view.gd::around::hot_gdscript	6
 addons/gs_player_controller/core/gs_player_hull_view.gd::begin_view::hot_gdscript	12
 addons/gs_player_controller/core/gs_player_hull_view.gd::bracket_for::hot_gdscript	3
 addons/gs_player_controller/core/gs_player_hull_view.gd::end_view::hot_gdscript	5
-addons/gs_player_controller/core/gs_player_hull_view.gd::feet_for::hot_gdscript	15
 addons/gs_player_controller/core/gs_player_hull_view.gd::lag_q_for::hot_gdscript	1
 addons/gs_player_controller/core/gs_player_hull_view.gd::record::hot_gdscript	17
 addons/gs_player_controller/core/gs_player_hull_view.gd::resolve::hot_gdscript	9

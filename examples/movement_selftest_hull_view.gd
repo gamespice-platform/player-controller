@@ -1,6 +1,6 @@
 extends "res://examples/movement_selftest_ceiling.gd"
 
-## The hull view sections of the movement self-test (no physics server needed).
+## The hull view sections of the movement self-test (gs-sim holds the ring; the hulls themselves are in "hull rewind").
 
 
 ## GSPlayerHullView: the ring, the one rule on both ends, and the client's fill.
@@ -46,29 +46,6 @@ func _test_hull_view() -> void:
 	_check(GSPlayerHullView.resolve(4, -1, 5, 2, 100)[1] == -1, "a bracket with no command tick is none")
 	var zero_span := GSPlayerHullView.resolve(80, 100, 5, 0, 100)
 	_check(zero_span[1] == 95, "span 0 never steps (no divide by zero)")
-
-	# feet_for through view_fn, server side.
-	var sent: Array = [4, 12, 2, 2]
-	view.capacity = 8
-	view.view_fn = func(mover: Variant) -> Variant: return sent if mover == 1 else null
-	for t in range(10, 14):
-		view.record(t, {1: Vector3.ZERO, 2: Vector3(float(t - 10), 0, 0)})
-	var answer: Variant = view.feet_for(1, 2, 12)
-	_check(answer is Vector3 and is_equal_approx((answer as Vector3).x, 1.0), "feet_for: the other at render tick 11 in the 10..12 bracket, 1.0 (got %s)" % [answer])
-	var none_before: int = view.counts["none"]
-	_check(view.feet_for(3, 2, 12) == null and view.counts["none"] == none_before + 1, "a mover that sent no view: null, counted none")
-	sent[0] = -1
-	_check(view.feet_for(1, 2, 12) == null, "a negative lag is no view")
-
-	# The client end: client_fn is asked with the resolved bracket.
-	var client := GSPlayerHullView.new()
-	var asked: Array = []
-	client.view_fn = func(_m: Variant) -> Variant: return [8, 12, 2, 2]
-	client.client_fn = func(other: Variant, older: int, span: int, render: float) -> Variant:
-		asked.append([other, older, span, render])
-		return Vector3(1, 0, 0)
-	_check(client.feet_for(1, 2, 12) == Vector3(1, 0, 0) and asked == [[2, 10, 2, 10.0]], "client: asked for the same bracket the server resolves: %s" % [asked])
-	_check(client.counts["interp"] == 1, "and counted as an interpolated answer")
 
 	# The client's fill.
 	_check(GSPlayerHullView.lag_q_for(100, 98.0, 31) == 8, "lag_q_for: two ticks behind is 8 quarter ticks")
