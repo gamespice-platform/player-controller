@@ -45,7 +45,6 @@ addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::_slides_wor
 addons/gs_player_controller/fp/motion/gs_fps_simulator.gd::_told::unported_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_simulator.gd::native_pilot::unported_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_simulator.gd::set_ahead::unported_gdscript	6
-addons/gs_player_controller/fp/net/gs_fps_net_sync.gd::_find_exact_floats::unported_gdscript	3
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::simulate_own_tick::unported_gdscript	6
 addons/gs_player_controller/fp/nodes/gs_fps_controller_batch.gd::refusals::unported_gdscript	11
 addons/gs_player_controller/fp/nodes/gs_fps_roster_rows.gd::_hulls::unported_gdscript	1

@@ -2,7 +2,30 @@ extends "res://examples/movement_selftest_base.gd"
 
 ## The owner's stamina rewind: a client restored from the wire must continue as the server does.
 
-## Restores a copy of a server player from [method GSFpsNetSync.pack_stamina] at every tick of a sprint
+## A carrier that opts in to the owner's stamina.
+class _StaminaCarrier extends RefCounted:
+	var net_position := Vector3.ZERO
+	var net_velocity := Vector3.ZERO
+	var net_yaw := 0.0
+	var net_pitch := 0.0
+	var net_crouch := 0.0
+	var net_flags := 0
+	var net_modifiers := 0
+	var net_stamina := 0
+
+
+## Gives [param to] the stamina of [param from] as a carrier brings it; everything else in it stays.
+func _over_the_wire(from: GSFpsState, to: GSFpsState) -> void:
+	var carrier := _StaminaCarrier.new()
+	GSFpsNetSync.pull(from, carrier)
+	var arrived := GSFpsState.new()
+	GSFpsNetSync.push(carrier, arrived)
+	to.stamina = arrived.stamina
+	to.stamina_exhausted = arrived.stamina_exhausted
+	to.stamina_delay_left = arrived.stamina_delay_left
+
+
+## Restores a copy of a server player from the wire ([method _over_the_wire]) at every tick of a sprint
 ## pattern, runs both a few ticks on, and counts the ticks where sprinting, exhaustion or position differ.
 func _stamina_rewind_mismatches(t: GSFpsTunables, step: float) -> Array:
 	var motor := _motor(t)
@@ -14,7 +37,7 @@ func _stamina_rewind_mismatches(t: GSFpsTunables, step: float) -> Array:
 		var held: bool = n % 230 < 130
 		var client := GSFpsState.new()
 		client.copy_from(server)
-		GSFpsNetSync.unpack_stamina(client, GSFpsNetSync.pack_stamina(server))
+		_over_the_wire(server, client)
 		var ahead := server.duplicate_state()
 		for k in range(6):
 			var cmd := _command(1.0, 0.0, 0.0, sprint if held or k > 2 else 0)
@@ -50,7 +73,7 @@ func _sprint_stamina_rules(sprint: int) -> void:
 	q.stamina_exhausted = true
 	q.stamina_delay_left = 0.75
 	var r := GSFpsState.new()
-	GSFpsNetSync.unpack_stamina(r, GSFpsNetSync.pack_stamina(q))
+	_over_the_wire(q, r)
 	_check(absf(r.stamina - 0.4) < 0.001 and r.stamina_exhausted and absf(r.stamina_delay_left - 0.75) < 0.001,
 		"stamina round-trips through net_stamina")
 	var cv := GSFpsTunables.new()

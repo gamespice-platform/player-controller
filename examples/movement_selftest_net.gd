@@ -281,8 +281,12 @@ func _wall_flag_checks() -> GSFpsState:
 	var pairs_ok := true
 	for total in range(4):
 		for same in (range(1, total + 1) if total > 0 else [0]):
-			var back := GSFpsNetSync.wall_jump_counts(GSFpsNetSync.wall_jump_code(total, same))
-			pairs_ok = pairs_ok and back == Vector2i(total, same)
+			var jumped := GSFpsState.new()
+			jumped.wall_jumps_in_air = total
+			jumped.wall_jump_count = same
+			var landed := GSFpsState.new()
+			GSFpsNetSync.unpack_flags(landed, GSFpsNetSync.pack_flags(jumped))
+			pairs_ok = pairs_ok and landed.wall_jumps_in_air == total and landed.wall_jump_count == same
 	_check(pairs_ok, "all seven (airborne, per-wall) wall-jump count pairs survive their shared field")
 	return walled
 

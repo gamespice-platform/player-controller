@@ -170,7 +170,7 @@ var wall_run_cooldown_left: float:
 		_f[21] = v
 		if not batch_dirty: mark_dirty()
 
-## Sprint stamina, 0 empty to 1 full. Held in the state so a rewind restores it (see [GSFpsNetSync.pack_stamina]).
+## Sprint stamina, 0 empty to 1 full. Held in the state so a rewind restores it (see [GSFpsNetSync.snap_stamina]).
 var stamina: float = 1.0
 
 ## Set when stamina ran out; sprint refuses until it recovers to [member GSFpsTunables.stamina_resume_at].

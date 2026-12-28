@@ -44,7 +44,6 @@ addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::native_tick
 addons/gs_player_controller/fp/motion/gs_fps_simulator.gd::describe::untyped_array	1
 addons/gs_player_controller/fp/motion/gs_fps_swim_mode.gd::cvar_specs::untyped_array	1
 addons/gs_player_controller/fp/motion/gs_fps_swim_mode.gd::describe::untyped_array	1
-addons/gs_player_controller/fp/net/gs_fps_net_sync.gd::<members>::untyped_array	1
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::describe::untyped_array	1
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::get_stats_facts::untyped_array	1
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::motion::alloc	1

@@ -169,34 +169,10 @@ static func estimated_state_bits() -> int:
 	return 48 + 36 + 12 + 9 + 6 + FLAG_BITS + MODIFIER_BITS
 
 
+# native-twin: GSSimFpsNetPack.flags
 static func pack_flags(state: GSFpsState) -> int:
-	var flags := state.mode & MODE_MASK
-
-	if state.crouch_held:
-		flags |= FLAG_CROUCH_HELD
-
-	flags |= _quantise(state.launch_cooldown_left, LAUNCH_BITS) << LAUNCH_SHIFT
-	var slide := NOT_SLIDING if not state.is_sliding() else mini(
-		_quantise(state.slide_time, SLIDE_BITS), NOT_SLIDING - 1
-	)
-	flags |= slide << SLIDE_SHIFT
-	flags |= _quantise(state.slide_cooldown_left, SLIDE_COOLDOWN_BITS) << SLIDE_COOLDOWN_SHIFT
-	flags |= (state.previous_buttons & ((1 << GSFpsCommand.BUTTON_BITS) - 1)) << BUTTONS_SHIFT
-	flags |= _quantise(state.dash_cooldown_left, DASH_BITS) << DASH_SHIFT
-
-	var wall_run := WALL_RUN_READY
-	if state.is_wall_running():
-		wall_run = WALL_RUN_FIRST_TIME + mini(
-			_quantise(state.wall_run_time, WALL_RUN_BITS),
-			(1 << WALL_RUN_BITS) - 1 - WALL_RUN_FIRST_TIME
-		)
-	elif state.wall_run_spent:
-		wall_run = WALL_RUN_SPENT
-	flags |= wall_run << WALL_RUN_SHIFT
-	flags |= wall_jump_code(state.wall_jumps_in_air, state.wall_jump_count) << WALL_JUMP_COUNT_SHIFT
-	flags |= (state.wall_jump_heading & ((1 << WALL_HEADING_BITS) - 1)) << WALL_HEADING_SHIFT
-
-	return flags
+	var pack := packer()
+	return pack.flags(state, timer_scale) if pack else 0
 
 
 ## Derives [member timer_scale] from the simulation's tick rate. Both ends must run the same rate.
@@ -204,224 +180,47 @@ static func set_tick_rate(rate: int) -> void:
 	timer_scale = float(maxi(rate, 1)) if rate <= EXACT_RATE_LIMIT else TIMER_SCALE
 
 
+# native-twin: GSSimFpsNetPack.set_flags
 static func unpack_flags(state: GSFpsState, flags: int) -> void:
-	state.crouch_held = (flags & FLAG_CROUCH_HELD) != 0
-	state.mode = flags & MODE_MASK
-
-	state.launch_cooldown_left = _field(flags, LAUNCH_SHIFT, LAUNCH_BITS) / timer_scale
-	var slide := _field(flags, SLIDE_SHIFT, SLIDE_BITS)
-	state.slide_time = -1.0 if slide == NOT_SLIDING else slide / timer_scale
-	state.slide_cooldown_left = (
-		_field(flags, SLIDE_COOLDOWN_SHIFT, SLIDE_COOLDOWN_BITS) / timer_scale
-	)
-	state.previous_buttons = (flags >> BUTTONS_SHIFT) & ((1 << GSFpsCommand.BUTTON_BITS) - 1)
-	state.dash_cooldown_left = _field(flags, DASH_SHIFT, DASH_BITS) / timer_scale
-
-	var wall_run := int(_field(flags, WALL_RUN_SHIFT, WALL_RUN_BITS))
-	state.wall_run_time = (
-		(wall_run - WALL_RUN_FIRST_TIME) / timer_scale if wall_run >= WALL_RUN_FIRST_TIME
-		else -1.0
-	)
-	state.wall_run_spent = wall_run == WALL_RUN_SPENT
-	var counts := wall_jump_counts(int(_field(flags, WALL_JUMP_COUNT_SHIFT, WALL_JUMP_COUNT_BITS)))
-	state.wall_jumps_in_air = counts.x
-	state.wall_jump_count = counts.y
-	state.wall_jump_heading = int(_field(flags, WALL_HEADING_SHIFT, WALL_HEADING_BITS))
-
-
-## The airborne total and the per-wall count of wall jumps as one number, 0..6. See
-## [constant WALL_RUN_BITS] for why they share a field.
-static func wall_jump_code(in_air: int, same_wall: int) -> int:
-	var total := clampi(in_air, 0, 3)
-	if total == 0:
-		return 0
-	return ((total * (total - 1)) >> 1) + clampi(same_wall, 1, total)
-
-
-## [method wall_jump_code] undone: (airborne total, per-wall count).
-static func wall_jump_counts(code: int) -> Vector2i:
-	for total in range(1, 4):
-		var first := ((total * (total - 1)) >> 1) + 1
-		if code >= first and code < first + total:
-			return Vector2i(total, code - first + 1)
-	return Vector2i.ZERO
-
-
-## Seconds as sixty-fourths, clamped into [param bits]. A cooldown longer than the field
-## holds is sent as the longest it can say: the client may then predict an ability a few
-## ticks early, and the next snapshot takes it back.
-static func _quantise(seconds: float, bits: int) -> int:
-	return clampi(roundi(maxf(seconds, 0.0) * timer_scale), 0, (1 << bits) - 1)
-
-
-static func _field(flags: int, shift: int, bits: int) -> float:
-	return float((flags >> shift) & ((1 << bits) - 1))
+	var pack := packer()
+	if pack: pack.set_flags(state, flags, timer_scale)
 
 
 ## The active modifier set as a bit per registered index.
+# native-twin: GSSimFpsNetPack.modifiers
 static func pack_modifiers(state: GSFpsState) -> int:
-	var mask := 0
-
-	for entry in state.modifiers:
-		if entry.x >= 0 and entry.x < MODIFIER_BITS:
-			mask |= 1 << entry.x
-
-	return mask
+	var pack := packer()
+	return pack.modifiers(state) if pack else 0
 
 
 ## Rebuilds the active set from a mask, preserving order.
 ## Expiries come back as "until removed" because they were not sent; see [code]net_modifiers[/code] in [method state_specs].
+# native-twin: GSSimFpsNetPack.set_modifiers
 static func unpack_modifiers(state: GSFpsState, mask: int) -> void:
-	state.modifiers.clear()
-
-	# Ascending, which is the order GSFpsState.modifiers is required to be in — the
-	# aggregate is a product, and floating-point multiplication is not associative.
-	for index in range(MODIFIER_BITS):
-		if mask & (1 << index):
-			state.modifiers.append(Vector2i(index, -1))
+	var pack := packer()
+	if pack: pack.set_modifiers(state, mask)
 
 
 ## Copies a state onto a replicating object, ready to be sent.
 ## [param target] is a [Variant] because it is a [code]GSNetBehaviour[/code] in practice and this file cannot name it.
+# native-twin: GSSimFpsNetPack.pull_state
 static func pull(state: GSFpsState, target: Variant) -> void:
-	var has := _carrier_has(target)
-	if has & _HAS_CORE and native_pack and _native_packer() != null:
-		_pull_native(state, target, has)
-		return
-	elif has & _HAS_CORE:
-		target.net_position = state.position
-		target.net_velocity = state.velocity
-		target.net_yaw = state.yaw
-		target.net_pitch = state.pitch
-		target.net_crouch = state.crouch_fraction
-		target.net_flags = pack_flags(state)
-		target.net_modifiers = pack_modifiers(state)
-	else:
-		_pull_partial(state, target as Object)
-	if has & _HAS_TIMERS:
-		target.net_timers = pack_timers(state)
-	if has & _HAS_TIMERS2:
-		target.net_timers2 = pack_timers2(state)
-	if has & _HAS_STAMINA:
-		target.net_stamina = pack_stamina(state)
+	var pack := packer()
+	if pack: pack.pull_state(state, target, timer_scale)
 
 
-## [method pull] packs the flags, timers and stamina in one GameSpice Sim call ([code]GSSimFpsNetPack[/code]) when the library is loaded, and [method push_core] unpacks them the same way: the same integers and columns as the script, which stays the specification (examples/net_pack_parity holds the two together). False keeps the script both ways.
-static var native_pack := true
+## gs-sim's packer, made on first use; null without the library, and then nothing is packed or restored.
 static var _packer: Object = null
 static var _packer_tried := false
-const _NATIVE_PACKER := &"GSSimFpsNetPack"
 
 
-static func _native_packer() -> Object:
+# perf-lint: allow singleton_lookup one class lookup in the process, on the first call
+static func packer() -> Object:
 	if not _packer_tried:
 		_packer_tried = true
-		if ClassDB.class_exists(_NATIVE_PACKER):
-			_packer = ClassDB.instantiate(_NATIVE_PACKER)
+		if ClassDB.class_exists(&"GSSimFpsNetPack"):
+			_packer = ClassDB.instantiate(&"GSSimFpsNetPack")
 	return _packer
-
-
-static var _unpacker_ok := -1
-
-
-## Whether the loaded GSSimFpsNetPack has the receiving half (gs-sim 0.2.31 and later).
-static func _native_unpacker() -> bool:
-	if _unpacker_ok < 0:
-		var packer := _native_packer()
-		_unpacker_ok = 1 if packer != null and packer.has_method(&"unpack") else 0  # perf-lint: allow dynamic_call answer cached in _unpacker_ok
-	return _unpacker_ok == 1
-
-
-static var _exact_floats := -1
-
-
-## The longest exact record the native packer's [code]unpack_exact[/code] takes (push_core with a record in one call): 0 without it,
-## [constant EXACT_FLOATS] for a library from before the timed record.
-static func _native_exact() -> int:
-	if _exact_floats < 0:
-		_exact_floats = _find_exact_floats()
-	return _exact_floats
-
-
-# hot-script: runs once, _native_exact keeps the answer
-static func _find_exact_floats() -> int:
-	if not _native_unpacker() or not _packer.has_method(&"unpack_exact"):  # perf-lint: allow dynamic_call answer cached in _exact_floats
-		return 0
-	return _packer.exact_floats_timed() if _packer.has_method(&"exact_floats_timed") else EXACT_FLOATS  # perf-lint: allow dynamic_call answer cached in _exact_floats
-
-
-static func _pull_native(state: GSFpsState, target: Variant, has: int) -> void:
-	var f := state._f
-	var codes: PackedInt64Array = _packer.pack(f, state.crouch_held, timer_scale,
-		state.stamina, state.stamina_exhausted, state.stamina_delay_left)
-	target.net_position = Vector3(f[0], f[1], f[2])
-	target.net_velocity = Vector3(f[3], f[4], f[5])
-	target.net_yaw = f[12]
-	target.net_pitch = state.pitch
-	target.net_crouch = state.crouch_fraction
-	target.net_flags = codes[0]
-	target.net_modifiers = pack_modifiers(state) if not state.modifiers.is_empty() else 0
-	if has & _HAS_TIMERS:
-		target.net_timers = codes[1]
-	if has & _HAS_TIMERS2:
-		target.net_timers2 = codes[2]
-	if has & _HAS_STAMINA:
-		target.net_stamina = codes[3]
-
-
-const _HAS_CORE := 1
-const _HAS_TIMERS := 2
-const _HAS_TIMERS2 := 4
-const _HAS_STAMINA := 8
-const _CORE: Array[StringName] = [&"net_position", &"net_velocity", &"net_yaw", &"net_pitch", &"net_crouch", &"net_flags", &"net_modifiers"]
-## The core seven, then the optional three, in the order [method _push_partial] reads them.
-const _ALL: Array[StringName] = [&"net_position", &"net_velocity", &"net_yaw", &"net_pitch", &"net_crouch", &"net_flags",
-	&"net_modifiers", &"net_timers", &"net_timers2", &"net_stamina"]
-
-
-## [method pull] onto a carrier without all seven core values: [method Object.set] skips the missing ones, where
-## an assignment would stop the script. Cold: every real carrier declares them and takes the typed path.
-static func _pull_partial(state: GSFpsState, target: Object) -> void:
-	for i in _CORE.size():
-		target.set(_CORE[i], _pull_value(state, i))  # perf-lint: allow dynamic_call a partial carrier, which declares no typed fields to write
-
-
-static func _pull_value(state: GSFpsState, index: int) -> Variant:
-	match index:
-		0: return state.position
-		1: return state.velocity
-		2: return state.yaw
-		3: return state.pitch
-		4: return state.crouch_fraction
-		5: return pack_flags(state)
-	return pack_modifiers(state)
-
-## Which net_* a carrier's script declares (_HAS_*), by script. [method pull] runs per player per tick on a server, and
-## `in` for a property the carrier lacks walks its scripts and every engine class above them, three times a pull.
-## Main-thread use only, like the carrier itself. A script with a _get answers per instance, so it is asked each time.
-static var _carriers: Dictionary = {}
-
-
-static func _carrier_has(target: Variant) -> int:
-	var script: Variant = (target as Object).get_script() if target is Object else null
-	if script != null:
-		var hit: Variant = _carriers.get(script)
-		if hit != null:
-			return hit
-	var has := _HAS_CORE
-	for property in _CORE:
-		if not property in target:
-			has = 0
-			break
-	if &"net_timers" in target:
-		has |= _HAS_TIMERS
-	if &"net_timers2" in target:
-		has |= _HAS_TIMERS2
-	if &"net_stamina" in target:
-		has |= _HAS_STAMINA
-	if script != null and not (target as Object).has_method(&"_get"):  # perf-lint: allow dynamic_call once per carrier script, cached in _carriers
-		_carriers[script] = has
-	return has
 
 
 ## The jump timers (coyote, jump buffer, cooldown) in 1/7680 s, which is a whole number of
@@ -450,42 +249,28 @@ static func stamina_specs() -> Array[Dictionary]:
 		"interpolated": false, "owner_only": true, "source": "stamina"}]
 
 
-static func pack_stamina(state: GSFpsState) -> int:
-	return (roundi(clampf(state.stamina, 0.0, 1.0) * 16383.0)
-		| (1 if state.stamina_exhausted else 0) << 14
-		| clampi(roundi(state.stamina_delay_left * 2048.0), 0, 8191) << 15)
-
-
 ## Puts the state's stamina on the wire grid, so a state rewound from net_stamina is identical to the
 ## server's rather than close, which flips a sprint or exhaustion at the boundary.
+# native-twin: GSSimFpsNetPack.snap_stamina
 static func snap_stamina(state: GSFpsState) -> void:
-	unpack_stamina(state, pack_stamina(state))
+	var pack := packer()
+	if pack: pack.snap_stamina(state)
 
 
-static func unpack_stamina(state: GSFpsState, code: int) -> void:
-	state.stamina = float(code & 16383) / 16383.0
-	state.stamina_exhausted = (code >> 14) & 1 == 1
-	state.stamina_delay_left = float((code >> 15) & 8191) / 2048.0
-
-
+# native-twin: GSSimFpsNetPack.timers
 static func pack_timers(state: GSFpsState) -> int:
-	return (_timer_code(state.time_since_grounded)
-		| _timer_code(state.time_since_jump) << JUMP_TIMER_BITS
-		| _timer_code(state.time_since_jump_pressed) << (2 * JUMP_TIMER_BITS)
-		| _timer_code(state.wall_run_cooldown_left) << (3 * JUMP_TIMER_BITS))
+	var pack := packer()
+	return pack.timers(state) if pack else 0
 
 
+# native-twin: GSSimFpsNetPack.set_timers
 static func unpack_timers(state: GSFpsState, code: int) -> void:
-	state.time_since_grounded = _timer_value(code)
-	state.time_since_jump = _timer_value(code >> JUMP_TIMER_BITS)
-	state.time_since_jump_pressed = _timer_value(code >> (2 * JUMP_TIMER_BITS))
-	# 1000 s is the field's "longer than it holds"; a cooldown that long is never set.
-	state.wall_run_cooldown_left = minf(_timer_value(code >> (3 * JUMP_TIMER_BITS)), 10.0) if code >> (3 * JUMP_TIMER_BITS) != 0 else 0.0
+	var pack := packer()
+	if pack: pack.set_timers(state, code)
 
 
 ## The slide time, the slide cooldown and the wall-run time in 1/7680 s, 14 bits each (up to 2.13 s), for a game that runs above [constant EXACT_RATE_LIMIT], where the coarse fields of net_flags are in sixty-fourths and a rewind lands up to half a code off. Opt in with [code]var net_timers2: int[/code] and replicate [method rewind_specs2]; [method pull] writes it and [method push] prefers it over the flags fields. Slide time: 0 not sliding, n+1 else. Wall run: 0 ready, 1 spent, n+2 running.
 const TIMERS2_BITS := 3 * JUMP_TIMER_BITS
-const _T2_MAX := (1 << JUMP_TIMER_BITS) - 1
 
 
 static func rewind_specs2() -> Array[Dictionary]:
@@ -493,120 +278,36 @@ static func rewind_specs2() -> Array[Dictionary]:
 		"interpolated": false, "owner_only": true, "source": "slide and wall-run timers"}]
 
 
+# native-twin: GSSimFpsNetPack.timers2
 static func pack_timers2(state: GSFpsState) -> int:
-	var slide := 0
-	if state.slide_time >= 0.0:
-		slide = mini(roundi(state.slide_time * JUMP_TIMER_SCALE) + 1, _T2_MAX)
-	var cooldown := mini(roundi(maxf(state.slide_cooldown_left, 0.0) * JUMP_TIMER_SCALE), _T2_MAX)
-	var run := WALL_RUN_READY
-	if state.wall_run_time >= 0.0:
-		run = mini(roundi(state.wall_run_time * JUMP_TIMER_SCALE) + WALL_RUN_FIRST_TIME, _T2_MAX)
-	elif state.wall_run_spent:
-		run = WALL_RUN_SPENT
-	return slide | cooldown << JUMP_TIMER_BITS | run << (2 * JUMP_TIMER_BITS)
+	var pack := packer()
+	return pack.timers2(state) if pack else 0
 
 
+# native-twin: GSSimFpsNetPack.set_timers2
 static func unpack_timers2(state: GSFpsState, code: int) -> void:
-	var slide := code & _T2_MAX
-	state.slide_time = -1.0 if slide == 0 else float(slide - 1) / JUMP_TIMER_SCALE
-	state.slide_cooldown_left = float((code >> JUMP_TIMER_BITS) & _T2_MAX) / JUMP_TIMER_SCALE
-	var run := (code >> (2 * JUMP_TIMER_BITS)) & _T2_MAX
-	state.wall_run_time = (
-		float(run - WALL_RUN_FIRST_TIME) / JUMP_TIMER_SCALE if run >= WALL_RUN_FIRST_TIME else -1.0
-	)
-	state.wall_run_spent = run == WALL_RUN_SPENT
-
-
-static func _timer_code(seconds: float) -> int:
-	var n := roundi(maxf(seconds, 0.0) * JUMP_TIMER_SCALE)
-	return 0 if n >= (1 << JUMP_TIMER_BITS) - 2 else n + 1
-
-
-static func _timer_value(code: int) -> float:
-	var c := code & ((1 << JUMP_TIMER_BITS) - 1)
-	return 1000.0 if c == 0 else float(c - 1) / JUMP_TIMER_SCALE
+	var pack := packer()
+	if pack: pack.set_timers2(state, code)
 
 
 ## Copies received values back into a state; on a predicting client this is the rewind half of reconciliation.
 ## Everything the simulation reads must be restored here, or the replay starts from a state the server never computed.
+# native-twin: GSSimFpsNetPack.push_state
 static func push(source: Variant, state: GSFpsState) -> void:
-	var has := _carrier_has(source)
-	if has & _HAS_CORE:
-		# Declared properties read directly: this runs per remote player per snapshot and per render frame.
-		push_core(state, source.net_position, source.net_velocity, source.net_yaw, int(source.net_flags),
-			int(source.net_timers2) if has & _HAS_TIMERS2 else -1)
-		state.pitch = source.net_pitch
-		state.crouch_fraction = source.net_crouch
-		var mask := int(source.net_modifiers)
-		# unpack_modifiers clears and refills: with nothing to add to an empty list it has nothing to do.
-		if mask != 0 or not state.modifiers.is_empty():
-			unpack_modifiers(state, mask)
-		if has & _HAS_TIMERS:
-			unpack_timers(state, int(source.net_timers))
-		if has & _HAS_STAMINA:
-			unpack_stamina(state, int(source.net_stamina))
-		return
-	_push_partial(source as Object, state)
-
-
-## [method push] from a carrier without all seven core values (a test double, an old game's own node): read by
-## name, in [constant _ALL] order. Cold: every real carrier declares them and takes the typed path.
-static func _push_partial(source: Object, state: GSFpsState) -> void:
-	for i in _ALL.size():
-		_push_value(state, i, source.get(_ALL[i]))  # perf-lint: allow dynamic_call a partial carrier, which declares no typed fields to read
-
-
-static func _push_value(state: GSFpsState, index: int, value: Variant) -> void:
-	match index:
-		0: state.position = value
-		1: state.velocity = value
-		2: state.yaw = value
-		3: state.pitch = value
-		4: state.crouch_fraction = value
-		5: unpack_flags(state, int(value))
-		6: unpack_modifiers(state, int(value))
-		7:
-			if value != null:
-				unpack_timers(state, int(value))
-		8:
-			if value != null:
-				unpack_timers2(state, int(value))
-		9:
-			if value != null:
-				unpack_stamina(state, int(value))
-
+	var pack := packer()
+	if pack: pack.push_state(source, state, timer_scale)
 
 
 ## The column half of [method push]: [param position], [param velocity] and [param yaw] written, [param flags]
 ## unpacked ([method unpack_flags]), then [param timers2] when it is not negative ([method unpack_timers2], which
 ## overrides the coarse slide and wall-run fields), then [param exact] when it is an [constant EXACT_FLOATS] long
-## record ([method push_exact], which overrides the quantised position, velocity and timers). With
-## [member native_pack] and a GameSpice Sim whose [code]GSSimFpsNetPack[/code] has [code]unpack[/code]
-## ([code]unpack_exact[/code] for a record), one native call writes the columns; the script writes stay the
-## specification (examples/net_pack_parity holds the two together). A carrier with its own push (Fatal
-## Contact's) calls this for the same writes.
+## record ([method push_exact], which overrides the quantised position, velocity and timers). One native call
+## writes the columns. A carrier with its own push (Fatal Contact's) calls this for the same writes.
+# native-twin: GSSimFpsNetPack.push_columns
 static func push_core(state: GSFpsState, position: Vector3, velocity: Vector3, yaw: float, flags: int,
 		timers2: int = -1, exact: PackedFloat32Array = PackedFloat32Array()) -> void:
-	var has_exact := exact.size() == EXACT_FLOATS or exact.size() == EXACT_FLOATS_TIMED
-	if native_pack and _native_unpacker():
-		if has_exact and exact.size() <= _native_exact():
-			state._f = _packer.unpack_exact(state._f, position, velocity, yaw, flags, timers2, timer_scale, exact)
-			_push_exact_fields(state, exact)
-		else:
-			state._f = _packer.unpack(state._f, position, velocity, yaw, flags, timers2, timer_scale)
-			if has_exact:
-				push_exact(state, exact)
-		if not state.batch_dirty: state.mark_dirty()
-		state.crouch_held = (flags & FLAG_CROUCH_HELD) != 0
-		return
-	state.position = position
-	state.velocity = velocity
-	state.yaw = yaw
-	unpack_flags(state, flags)
-	if timers2 >= 0:
-		unpack_timers2(state, timers2)
-	if has_exact:
-		push_exact(state, exact)
+	var pack := packer()
+	if pack: pack.push_columns(state, position, velocity, yaw, flags, timers2, timer_scale, exact)
 
 
 ## Floats in an exact movement record: position (3), velocity (3), crouch fraction, time since grounded, time
@@ -620,52 +321,18 @@ const EXACT_FLOATS_TIMED := 16
 
 
 ## A [constant EXACT_FLOATS_TIMED] record of [param state]: what [method push_exact] writes back. The server and the predicting client both go on from [code]push_exact(state, pack_exact(state))[/code], as a rewind does, so a replay and the server count the same float32 timers.
+# native-twin: GSSimFpsNetPack.exact
 static func pack_exact(state: GSFpsState) -> PackedFloat32Array:
-	var exact := PackedFloat32Array()
-	exact.resize(EXACT_FLOATS_TIMED)
-	exact[0] = state.position.x
-	exact[1] = state.position.y
-	exact[2] = state.position.z
-	exact[3] = state.velocity.x
-	exact[4] = state.velocity.y
-	exact[5] = state.velocity.z
-	exact[6] = state.crouch_fraction
-	exact[7] = state.time_since_grounded
-	exact[8] = state.time_since_jump
-	exact[9] = state.time_since_jump_pressed
-	exact[10] = state.wall_run_cooldown_left
-	exact[11] = state.stamina
-	exact[12] = 1.0 if state.stamina_exhausted else 0.0
-	exact[13] = state.stamina_delay_left
-	exact[14] = state.slide_time
-	exact[15] = state.wall_run_time
-	return exact
+	var pack := packer()
+	return pack.exact(state) if pack else PackedFloat32Array()
 
 
 ## Writes an exact movement record ([constant EXACT_FLOATS] or [constant EXACT_FLOATS_TIMED] long) over [param state]; false, writing nothing,
 ## for a record of another length.
+# native-twin: GSSimFpsNetPack.set_exact
 static func push_exact(state: GSFpsState, exact: PackedFloat32Array) -> bool:
-	if exact.size() != EXACT_FLOATS and exact.size() != EXACT_FLOATS_TIMED:
-		return false
-	state.position = Vector3(exact[0], exact[1], exact[2])
-	state.velocity = Vector3(exact[3], exact[4], exact[5])
-	state.time_since_grounded = exact[7]
-	state.time_since_jump = exact[8]
-	state.time_since_jump_pressed = exact[9]
-	state.wall_run_cooldown_left = exact[10]
-	_push_exact_fields(state, exact)
-	if exact.size() == EXACT_FLOATS_TIMED:
-		state.slide_time = exact[14]
-		state.wall_run_time = exact[15]
-	return true
-
-
-## The record's values outside the columns.
-static func _push_exact_fields(state: GSFpsState, exact: PackedFloat32Array) -> void:
-	state.crouch_fraction = exact[6]
-	state.stamina = exact[11]
-	state.stamina_exhausted = exact[12] > 0.5
-	state.stamina_delay_left = exact[13]
+	var pack := packer()
+	return pack != null and pack.set_exact(state, exact)
 
 
 ## Whether two peers will simulate the same way.

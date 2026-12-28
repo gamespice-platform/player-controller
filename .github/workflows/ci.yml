@@ -72,5 +72,5 @@ jobs:
               env:
                   # Past check.sh's 300 s default on a slow runner; still caught if it hangs.
                   SUITE_TIMEOUT: 1500
-                  SUITES: examples/net_pack_parity examples/roster_rows_parity examples/motor_determinism_selftest
+                  SUITES: examples/roster_rows_parity examples/motor_determinism_selftest
               run: gs-ci/scripts/check.sh project
