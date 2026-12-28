@@ -169,6 +169,8 @@ func native() -> Object:
 ## Starts a players' loop of ticks [param delta] long; false when GameSpice Sim has no batch (the game ticks each player itself).
 # hot-script: once a loop, readies GSSimMotorBatch
 func start(delta: float) -> bool:
+	if _native_rows == null:
+		return false
 	if _native == null:
 		if delta <= 0.0 or not ClassDB.class_exists(NATIVE_CLASS):
 			return false
