@@ -1,39 +1,23 @@
 extends GSFpsBody
 
-## [GSFpsPhysicsBody]'s space binding, query parameters, cost accounting and the native (GameSpice Sim) fast path.
+## [GSFpsPhysicsBody]'s space binding, cost accounting and the native (GameSpice Sim) body that answers it.
 ## Split out of gs_fps_physics_body.gd for file size; nothing outside the body names this script.
 
 const CHANNEL := "fps.body"
 
 var _space: PhysicsDirectSpaceState3D = null
-var _shape: CapsuleShape3D = CapsuleShape3D.new()
 
-var _motion_params := PhysicsTestMotionParameters3D.new()
-var _shape_params := PhysicsShapeQueryParameters3D.new()
-var _ray_params := PhysicsRayQueryParameters3D.new()
-var _ray_exclude: Array[RID] = []
-
-## Queries run this tick. Reset by the controller; watched by the server operator. Counts the native body's too.
+## Queries run this tick. Reset by the controller; watched by the server operator. The native body's count.
 var query_count: int:
 	get:
-		return _queries + (_native.query_count() if _native != null else 0)
+		return _native.query_count() if _native != null else 0
 	set(value):
-		_queries = value
 		if _native != null:
-			_native.set_query_count(0)
+			_native.set_query_count(value)
 
-var _queries: int = 0
-
-## GameSpice Sim's native body ([code]GSSimFpsBody[/code], the [code]motor[/code] module): the same sweep, rest contact and overlap, rounded the same way, so its answers are this script's to the bit (GameSpice Sim's motor parity suite proves it over recorded input streams).
-## Used when the extension is loaded, [member native_enabled] is on and [member profile] is off; on the web, or with no library installed, this script answers.
+## GameSpice Sim's native body ([code]GSSimFpsBody[/code], the [code]motor[/code] module): every sweep, rest contact, overlap and motor tick of this body.
 ## The motor's collide-and-slide runs there too ([method native_slide]).
 const NATIVE_CLASS := &"GSSimFpsBody"
-
-## Whether the native body is used when present (a game's cvar; a suite turns it off to compare).
-static var native_enabled: bool = true
-
-## This body's own switch beside [member native_enabled]: off, it answers in script whatever the game chose.
-var use_native: bool = true
 
 static var _native_known: int = -1
 var _native: Object = null
@@ -41,16 +25,16 @@ var _native_space: PhysicsDirectSpaceState3D = null
 var _native_exclude: Array[RID] = []
 
 
-## Whether gs-sim's native body is loaded and enabled.
+## Whether gs-sim's native body is loaded.
 static func native_available() -> bool:
 	if _native_known < 0:
 		_native_known = 1 if ClassDB.class_exists(NATIVE_CLASS) else 0
-	return native_enabled and _native_known == 1
+	return _native_known == 1
 
 
-## The native body to ask, synced to this one's space and exclusions; null to answer in script.
+## The native body to ask, synced to this one's space and exclusions; null without the library.
 func _nat() -> Object:
-	if profile or not use_native or ((_native_known != 1 or not native_enabled) and not native_available()):
+	if _native_known != 1 and not native_available():
 		return null
 	if _native == null:
 		_native = ClassDB.instantiate(NATIVE_CLASS)
@@ -228,7 +212,7 @@ var _trace_world_sent: bool = true
 
 
 ## Answers this body's native queries from a built [code]GSSimTraceMirror[/code] (the map's collision mirror) in place of the physics space; null goes back to the space.
-## Every machine that predicts this body must be given the same mirror, or prediction disagrees with the server. The script answers (no library, [member use_native] off, [member profile]) still ask the space.
+## Every machine that predicts this body must be given the same mirror, or prediction disagrees with the server.
 ## Returns whether the mirror is in use (false when the library lacks it). Resent when the native body is rebuilt.
 func set_trace_world(world: Object) -> bool:
 	if world != null and not native_trace_world_available():
@@ -248,7 +232,7 @@ func native_tick(
 	phase: int, state: PackedFloat64Array, tun: PackedFloat64Array, hulls_mode: int = 0, hulls: Array = []
 ) -> PackedFloat64Array:
 	# The answers once known, read here: the two checks are five script calls a player a tick.
-	if _full_known != 1 or _tick_known != 1 or _native_known != 1 or not native_enabled:
+	if _full_known != 1 or _tick_known != 1 or _native_known != 1:
 		if not native_tick_available() or (phase == 2 and not native_full_available()):
 			return PackedFloat64Array()
 	if _space == null and not revalidate():
@@ -271,7 +255,7 @@ func native_tick(
 
 
 func native_batch(meta: PackedInt64Array, at: int, hulls_mode: int = 0) -> Object:
-	if _full_known != 1 or _tick_known != 1 or _native_known != 1 or not native_enabled:
+	if _full_known != 1 or _tick_known != 1 or _native_known != 1:
 		if not native_full_available():
 			return null
 	if _space == null and not revalidate():
@@ -300,73 +284,12 @@ func uses_native() -> bool:
 	return _native != null
 
 
-## A native answer as a [GSFpsBody.Hit]: empty for a miss, else fraction, normal, point, depth and the collider id in halves.
-static func _hit_of(a: PackedFloat64Array) -> Hit:
-	var h := Hit.new()
-	if a.is_empty():
-		return h
-	h.hit = true
-	h.fraction = a[0]
-	h.normal = Vector3(a[1], a[2], a[3])
-	h.point = Vector3(a[4], a[5], a[6])
-	h.depth = a[7]
-	h.collider_id = int(a[8]) | (int(a[9]) << 32)
-	return h
-
-
 func _perf_caches_changed() -> void:
 	if _native != null:
 		_native.set_perf_caches(perf_caches)
 
-## Per engine query kind (cast, rest, overlap, ray): calls and microseconds, filled only while [member profile] is on.
-static var profile: bool = false
-static var prof := PackedInt64Array([0, 0, 0, 0, 0, 0, 0, 0])
 ## The system queries are charged to in GSFrameCost (gs-profiler's query table) while it is enabled.
 static var cost_system: StringName = &"p_controller"
-
-
-func _q_cast() -> PackedFloat32Array:
-	if not profile and not GSFrameCost.enabled:
-		return _space.cast_motion(_shape_params)
-	var t := Time.get_ticks_usec()
-	var r := _space.cast_motion(_shape_params)
-	_charge(0, GSSpaceQuery.CAST, t)
-	return r
-
-
-func _q_rest() -> Dictionary:
-	if not profile and not GSFrameCost.enabled:
-		return _space.get_rest_info(_shape_params)
-	var t := Time.get_ticks_usec()
-	var r := _space.get_rest_info(_shape_params)
-	_charge(2, GSSpaceQuery.REST, t)
-	return r
-
-
-func _q_overlap() -> Array[Dictionary]:
-	if not profile and not GSFrameCost.enabled:
-		return _space.intersect_shape(_shape_params, 1)
-	var t := Time.get_ticks_usec()
-	var r := _space.intersect_shape(_shape_params, 1)
-	_charge(4, GSSpaceQuery.SHAPE, t)
-	return r
-
-
-func _q_ray(query: PhysicsRayQueryParameters3D) -> Dictionary:
-	if not profile and not GSFrameCost.enabled:
-		return _space.intersect_ray(query)
-	var t := Time.get_ticks_usec()
-	var r := _space.intersect_ray(query)
-	_charge(6, GSSpaceQuery.RAY, t)
-	return r
-
-
-## Times one script-path query into [member prof] and GSFrameCost, whichever is on.
-static func _charge(i: int, kind: StringName, t: int) -> void:
-	if profile:
-		prof[i] += 1
-		prof[i + 1] += Time.get_ticks_usec() - t
-	GSFrameCost.add_query(cost_system, kind, t)
 
 
 ## Charges a native call to GSFrameCost as [param kind], counting the engine queries it ran; a no-op while off.
@@ -391,9 +314,6 @@ func bind(node: Node3D) -> GSResult:
 		)
 
 	_owner = node
-	_shape_params.shape = _shape
-	_shape_params.collide_with_bodies = true
-	_shape_params.collide_with_areas = false
 
 	if threaded_physics and not Engine.is_in_physics_frame():
 		_space = null
@@ -411,49 +331,6 @@ func bind(node: Node3D) -> GSResult:
 
 func is_bound() -> bool:
 	return _space != null
-
-
-func _configure(height: float, radius: float) -> void:
-	# Writing a shape's size re-sends it to the physics server and emits `changed` even when unchanged, and a tick asks a dozen
-	# questions with two or three sizes, so touch the shape only when a size or the exclusion list differs. The mask is set always:
-	# [method sweep] overwrites it per query.
-	var total := maxf(height, radius * 2.0)
-	if radius != _cfg_radius:
-		_shape.radius = radius
-		_cfg_radius = radius
-	# Godot's capsule height includes both caps and clamps to 2 * radius; GSFpsTunables.validate() rejects configurations
-	# that would hit the clamp, since a collider of the wrong size is unfindable from the symptom.
-	if total != _cfg_height:
-		_shape.height = total
-		_cfg_height = total
-
-	# Everything but the sweep's own cast and the contact it found asks about what the
-	# capsule is already in, and a layer it may walk out of is not part of that answer.
-	_set_mask(collision_mask & ~pass_out_mask)
-	# The setter rebuilds the engine's set from the array each time. A copy is kept, not
-	# the array itself, so an in-place edit of [member exclude] is seen.
-	if exclude != _cfg_exclude:
-		_shape_params.exclude = exclude
-		_cfg_exclude = exclude.duplicate()
-		_rm_valid = false
-
-
-## [member PhysicsShapeQueryParameters3D.collision_mask], written only when it changes: a
-## property write on an engine object costs a call, and most queries ask for the mask the
-## last one left.
-func _set_mask(mask: int) -> void:
-	if mask != _cfg_mask:
-		_shape_params.collision_mask = mask
-		_cfg_mask = mask
-
-
-var _cfg_mask: int = -1
-
-
-## What [method _configure] last wrote to the shape; NAN until the first write.
-var _cfg_radius: float = NAN
-var _cfg_height: float = NAN
-var _cfg_exclude: Array[RID] = []
 
 
 ## The node this body was bound to, so a stale space can be recovered.
@@ -476,12 +353,9 @@ func revalidate() -> bool:
 
 	if space != _space:
 		_space = space
-		_rm_valid = false
-		_shape_params.shape = _shape
 		GSLog.debug(CHANNEL, "re-bound to a new physics space")
 
 	return true
 
 
 var _in_tick: bool = false
-var _rm_valid: bool = false

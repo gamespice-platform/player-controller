@@ -41,8 +41,6 @@ addons/gs_player_controller/fp/motion/gs_fps_motor.gd::describe::untyped_array	1
 addons/gs_player_controller/fp/motion/gs_fps_move_mode.gd::describe::untyped_array	1
 addons/gs_player_controller/fp/motion/gs_fps_physics_body.gd::<members>::untyped_array	1
 addons/gs_player_controller/fp/motion/gs_fps_physics_body.gd::describe::untyped_array	1
-addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::_q_ray::untyped_array	1
-addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::_q_rest::untyped_array	1
 addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::native_slide::untyped_array	1
 addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::native_tick::untyped_array	1
 addons/gs_player_controller/fp/motion/gs_fps_simulator.gd::describe::untyped_array	1
