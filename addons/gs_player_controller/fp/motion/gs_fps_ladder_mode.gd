@@ -5,6 +5,9 @@ extends GSFpsMoveMode
 ## Ladders are data, not areas, so a client replaying prediction gets the server's answer; the game calls [method update]
 ## once a tick after the move to put a player on; GameSpice Sim's climb takes them off.
 
+## GameSpice Sim's switch into this mode (`GSSimModeSwitch`); null without the library.
+var _switch: Variant = ClassDB.instantiate(&"GSSimModeSwitch") if ClassDB.class_exists(&"GSSimModeSwitch") else null
+
 ## The ladder boxes, world space, metres.
 var volumes: Array[AABB] = []
 
@@ -62,27 +65,10 @@ func touching(feet: Vector3, radius: float, height: float) -> AABB:
 ## Once a tick, after the move: a player touching a ladder who is off the ground, or
 ## walking into it, is put on it. Read from the state rather than the command, so it
 ## needs nothing a replayed tick does not have. Noclip, and somebody already on, are left.
+## The rule is GameSpice Sim's `GSSimModeSwitch.ladder`; without the library nobody climbs.
 func update(motor: GSFpsMotor, state: GSFpsState) -> void:
-	var intent := wish
-	wish = Vector3.ZERO    # spent: a tick with no command must not reuse the last one
-	if mode_id < 0 or volumes.is_empty() or state.mode == mode_id or state.mode == GSFpsState.Mode.NOCLIP:
-		return
-	var t := motor.tunables
-	var box := touching(state.position, t.radius, t.height_at(state.crouch_fraction))
-	if box.size == Vector3.ZERO:
-		return
-	if state.time_since_jump < 0.15 or state.tick - _jumped_off_tick < 32:
-		return    # a jump at the foot of a ladder, or off it, is a jump
-	var flat := Vector3(state.velocity.x, 0.0, state.velocity.z)
-	var away := _away(box, state.position)
-	var into := -flat.dot(away)
-	# A wall behind a thin ladder zeroes the velocity before this reads it and the reach is under
-	# one tick of travel, so pushing into the face is also judged by the commanded direction.
-	# Not within 0.3 m of the top: someone standing there walks off the lip into the face.
-	var pushing := -intent.dot(away) > 0.5 and state.position.y < box.position.y + box.size.y - 0.3
-	if (not state.is_grounded() and state.velocity.y < 0.0) or into > 0.25 or pushing:
-		motor.set_mode(state, mode_id)
-		state.velocity = Vector3.ZERO
+	if _switch != null:
+		_switch.ladder(self, motor, state, get_script() != GSFpsLadderMode)
 
 
 ## The climb itself runs in GameSpice Sim, from the tail [method _native_tail] sends; without the library nobody climbs.
@@ -147,18 +133,6 @@ static func write_native_tail(
 		out[o + 5] = box.size.z
 		o += 6
 	return true
-
-
-## Horizontal unit vector from the ladder's face out toward the player.
-static func _away(box: AABB, feet: Vector3) -> Vector3:
-	var c := box.get_center()
-	var d := Vector3(feet.x - c.x, 0.0, feet.z - c.z)
-	# A ladder is thin: its normal is the short horizontal axis.
-	if box.size.x < box.size.z:
-		d = Vector3(signf(d.x) if d.x != 0.0 else 1.0, 0.0, 0.0)
-	else:
-		d = Vector3(0.0, 0.0, signf(d.z) if d.z != 0.0 else 1.0)
-	return d
 
 
 func describe() -> Dictionary:

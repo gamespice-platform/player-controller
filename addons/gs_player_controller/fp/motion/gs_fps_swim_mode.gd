@@ -5,6 +5,9 @@ extends GSFpsMoveMode
 ## Water is data, not an area: [member volumes] is a box list the game supplies, so a replay can ask where a player WAS.
 ## The game calls [method update] once a tick to enter; leaving is this mode's own. Usage: docs/rationale.md.
 
+## GameSpice Sim's switch into this mode (`GSSimModeSwitch`); null without the library.
+var _switch: Variant = ClassDB.instantiate(&"GSSimModeSwitch") if ClassDB.class_exists(&"GSSimModeSwitch") else null
+
 ## The liquid boxes, world space.
 var volumes: Array[AABB] = []
 
@@ -82,17 +85,17 @@ func is_in(feet: Vector3) -> bool:
 
 
 ## The game's once-a-tick call: puts a player whose waist is in the water into this mode.
-## Leaving is part of the native swim. Noclip is left alone.
+## Leaving is part of the native swim. Noclip is left alone. The rule is GameSpice Sim's `GSSimModeSwitch.swim`;
+## without the library nobody swims.
 func update(motor: GSFpsMotor, state: GSFpsState) -> void:
-	if mode_id < 0 or state.mode == mode_id or state.mode == GSFpsState.Mode.NOCLIP:
-		return
-	if is_in(state.position) and has_room_to_float(motor, state):
-		motor.set_mode(state, mode_id)
+	if _switch != null:
+		_switch.swim(self, motor, state, get_script() != GSFpsSwimMode)
 
 
 ## Whether the water under [param state] is deep enough to float in: false when the bed
 ## is above where a floating swimmer's feet would hang ([member float_depth] under the
 ## surface). Water that shallow is waded; a swimmer held there is pressed into the bed.
+## For a subclass to override or a game to ask: the stock switch computes this itself.
 func has_room_to_float(motor: GSFpsMotor, state: GSFpsState) -> bool:
 	var surface := surface_at(state.position + Vector3.UP * waist)
 	if is_nan(surface):
