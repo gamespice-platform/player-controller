@@ -82,13 +82,7 @@ func has_external_velocity() -> bool:
 
 
 func _consume_external_velocity(s: GSFpsState, replaying: bool) -> void:
-	if _external_velocity == Vector3.ZERO or replaying:
-		return
-	s.velocity += _external_velocity
-	if _external_velocity.y > 0.0:
-		s.mode = GSFpsState.Mode.AIR
-		s.time_since_grounded = 1000.0
-	_external_velocity = Vector3.ZERO
+	_native_tick.consume(self, s, replaying)
 
 
 const CHANNEL := "fps"
@@ -230,6 +224,9 @@ var _surface_cache: Dictionary = {}
 var _last_modifiers: Array[Vector2i] = []
 
 var _replaying: bool = false
+## The tick's halves and the parts a game may call or override (`GSSimFpsControllerTick`, GameSpice Sim): one a controller,
+## since controllers may tick on several threads and it times its own.
+var _native_tick: RefCounted = GSNativeHooks.make(&"GSSimFpsControllerTick", "no first person controller ticks")
 
 var _accumulator: float = 0.0
 var _tick: int = 0

@@ -78,9 +78,10 @@ var steady: int = 0
 var opened: int = 0
 
 var _native: Object = null
+## The rows' runs, answers and resident rows; this script holds the arrays and calls the motors' own hooks.
+var _native_rows: RefCounted = GSNativeHooks.make(&"GSSimMotorRows", "no batched player moves")
 ## Loops started, and for how many of them a player moved after its tick is expected to be moved again ([method _run]).
 var _loop: int = 0
-const _MOVED_LOOPS: int = 8
 ## Meta values per row: 4 where GameSpice Sim runs the rows' clocks too ([code]run_rows[/code]), else 3.
 var _meta_len: int = 3
 ## Whether the library has [code]run_cols[/code], and whether this loop uses it.
@@ -125,7 +126,6 @@ var _cols_new: Array = []  # perf-lint: allow untyped_array handed to GSSimMotor
 var _slots := PackedInt64Array()
 ## Values per row in [member _out]: [constant _SLOT] on [member _use_states] (but [member _use_finish]), else [constant _OUT].
 var _stride: int = _OUT
-var _row := PackedFloat64Array()
 var _sent_position := PackedVector3Array()
 var _sent_velocity := PackedVector3Array()
 var _out := PackedFloat64Array()
@@ -135,6 +135,11 @@ var _out_to: int = 0
 ## The row [method finish] last ended with the batch's answer, at [member _applied_at] in [member _out]; -1 when none.
 var _applied_row: int = -1
 var _applied_at: int = 0
+
+
+func _init() -> void:
+	if _native_rows != null:
+		_native_rows.setup(GSFpsMotor, _Cols)
 
 
 ## Whether the loaded GameSpice Sim has the batch.
@@ -164,6 +169,8 @@ func native() -> Object:
 ## Starts a players' loop of ticks [param delta] long; false when GameSpice Sim has no batch (the game ticks each player itself).
 # hot-script: once a loop, readies GSSimMotorBatch
 func start(delta: float) -> bool:
+	if _native_rows == null:
+		return false
 	if _native == null:
 		if delta <= 0.0 or not ClassDB.class_exists(NATIVE_CLASS):
 			return false
@@ -296,14 +303,7 @@ func roster_flags() -> int:
 ## Whether row [param row]'s answer is in hand, running the native call for it when it waits unmoved; a row moved since
 ## [method add] is [method finish]'s (API 76).
 func answered(row: int) -> bool:
-	if _stage[row] != GSFpsMotor.BATCH_READY:
-		return false
-	if row >= _out_to or row < _out_from:
-		var f := _states[row]._f
-		if Vector3(f[0], f[1], f[2]) != _sent_position[row] or Vector3(f[3], f[4], f[5]) != _sent_velocity[row]:
-			return false
-		_run(row)
-	return row < _out_to
+	return _native_rows.answered(self, row)
 
 
 ## [method finish]'s answer for a row GameSpice Sim ended (API 76).
@@ -314,51 +314,7 @@ func told(row: int) -> bool:
 ## Ends row [param row]'s motor tick. True when GameSpice Sim's hull world already holds where the player came to rest; on false
 ## the game tells it ([method moved_after] is not needed then: no later row has run).
 func finish(row: int) -> bool:
-	var stage := _stage[row]
-	_applied_row = -1
-	if stage == GSFpsMotor.BATCH_DONE:
-		return false
-	var motor := _motors[row]
-	var state := _states[row]
-	if stage == GSFpsMotor.BATCH_READY:
-		# The state's getters inlined: two script calls fewer a row ([member GSFpsState.position] reads the same columns).
-		var f := state._f
-		if Vector3(f[0], f[1], f[2]) != _sent_position[row] or Vector3(f[3], f[4], f[5]) != _sent_velocity[row]:
-			# Something moved the player between add and its turn: the row and the ones after it are redone from here.
-			stale += 1
-			_take_back(row)
-			if _use_cols:
-				_refill_cols(motor, state, row)
-			else:
-				motor.batch_refill(state, _commands[row], _deltas[row], _in, row)
-			if _meta_len > 3:
-				_meta[row * _meta_len + 3] = motor.batch_clocks
-		if row >= _out_to or row < _out_from:
-			_run(row)
-		if row < _out_to:
-			_applied_row = row
-			_applied_at = (row - _out_from) * _stride
-			if _use_states:
-				# The resident row holds the answered columns now; a write after this marks the state again.
-				state.batch_dirty = false
-				var at := _applied_at
-				if _use_finish:
-					motor.batch_apply_cols(state, _commands[row], _cols_new[row], _out, at)
-				else:
-					motor.batch_apply_cols(state, _commands[row], _out.slice(at + _OUT, at + _SLOT), _out, at)
-				var g := state._f
-				motor.batch_slot_position = Vector3(g[0], g[1], g[2])
-				motor.batch_slot_velocity = Vector3(g[3], g[4], g[5])
-			else:
-				if _use_cols:
-					motor.batch_apply_cols(state, _commands[row], _cols_new[row], _out, _applied_at)
-				else:
-					motor.batch_apply(state, _commands[row], _out, _applied_at)
-				# Not through the setters, and no resident row took it: one kept from native_state on is stale now.
-				if not state.batch_dirty: state.mark_dirty()
-			return _meta[row * _meta_len] == 3
-	motor.batch_resume(state, _commands[row], _deltas[row])
-	return false
+	return _native_rows.finish(self, row)
 
 
 ## Runs the native call now when no [method finish] has yet and the first row waits for it, so a game may read the rows' answers
@@ -371,16 +327,7 @@ func run_ahead() -> void:
 ## How far from [param row], before [param limit], the rows' answers are in hand and the hull world was told of them: a
 ## [method finish] of each would only write its state and answer true. [param row] when its own is not (API 71).
 func ready_to(row: int, limit: int) -> int:
-	if not _use_states or row < _out_from:
-		return row
-	var most := mini(limit, _out_to)
-	var r := row
-	while r < most and _stage[r] == GSFpsMotor.BATCH_READY and _meta[r * _meta_len] == 3:
-		var f := _states[r]._f
-		if Vector3(f[0], f[1], f[2]) != _sent_position[r] or Vector3(f[3], f[4], f[5]) != _sent_velocity[r]:
-			break
-		r += 1
-	return r
+	return _native_rows.ready_to(self, row, limit)
 
 
 ## Writes row [param row]'s state after its motor into [param into] at [param at], [constant POST] values: velocity x and z,
@@ -455,131 +402,22 @@ func _take_native() -> void:
 
 
 func _take_back(row: int) -> void:
-	if row >= _out_to or _out_to <= _out_from:
-		return
-	retakes += 1
-	_native.rollback(row)
-	_out_to = maxi(row, _out_from)
-
-
-## [method GSFpsMotor.batch_refill] for a row of columns: the whole row rebuilt as [method add] filled it, refilled from the
-## state, and its columns taken again (on [member _use_states] sent to its resident row before the run).
-func _refill_cols(motor: GSFpsMotor, state: GSFpsState, row: int) -> void:
-	# The refill reads the state, so a crouch left to the batch is run first.
-	motor.batch_crouch_now(state, _commands[row], _deltas[row])
-	if _row.size() != _IN:
-		_row.resize(_IN)
-	var c: PackedFloat64Array = state._f if _use_states else _cols[row]
-	var e := row * COLS_EXTRA
-	for i in 12:
-		_row[i] = c[i]
-	for i in COLS_EXTRA:
-		_row[12 + i] = _extra[e + i]
-	for i in _Cols.CLOCK_COUNT:
-		_row[39 + i] = c[_Cols.CLOCKS + i]
-	motor.batch_refill(state, _commands[row], _deltas[row], _row, 0)
-	for i in COLS_EXTRA:
-		_extra[e + i] = _row[12 + i]
-	if motor.batch_states:
-		_extra[e + 1] = motor.batch_rest_bits(state)
-	if _use_states:
-		if not state.batch_dirty: state.mark_dirty()
-	else:
-		_cols[row] = state._f
+	_native_rows.take_back(self, row)
 
 
 ## Before [method GSFpsMotor.batch_prepare]: [param motor]'s resident row, if it has one in this batch for this state,
 ## holds the state as its tick starts (sent now when marked, else as the row's first run or write of the loop finds it);
 ## the row, or -1 when it has none ([method _slot_for] makes it after the prepare).
 func _push_before(motor: GSFpsMotor, state: GSFpsState) -> int:
-	if motor.batch_slot < 0 or motor.batch_slot_owner != _native or motor.batch_slot_state != state:
-		return -1
-	if state.batch_dirty:
-		_native.slot_push_before(motor.batch_slot, state._f)
-		state.batch_dirty = false
-		pushes += 1
-		motor.batch_slot_position = state.position
-		motor.batch_slot_velocity = state.velocity
-	return motor.batch_slot
+	return _native_rows.push_before(self, motor, state)
 
 
 ## [param motor]'s resident row in this loop's GameSpice Sim batch, made (or made again for another body or state) when
 ## it has none, its tunables resent when they changed. A state whose columns moved without a write that marks it is an
 ## error: it is printed and the columns sent anyway.
 func _slot_for(motor: GSFpsMotor, state: GSFpsState) -> int:
-	var tun := motor.tunables
-	if (
-		motor.batch_slot < 0 or motor.batch_slot_owner != _native or motor.batch_slot_body != motor.batch_body
-		or motor.batch_slot_state != state
-	):
-		motor.batch_slot_release()
-		motor.batch_slot = _native.slot_add(motor.batch_body, motor.batch_motor_state(), motor.batch_tun)
-		motor.batch_slot_owner = _native
-		motor.batch_slot_body = motor.batch_body
-		motor.batch_slot_state = state
-		if _stale_ok:
-			state.batch_sink = _native
-			state.batch_sink_slot = motor.batch_slot
-		if motor.batch_key >= 0:
-			motor.batch_slot_name()
-		if not state.batch_dirty: state.mark_dirty()
-		_made += 1
-	elif (
-		motor.batch_slot_tun_for != tun or motor.batch_slot_tun_rev != tun.revision
-		or motor.batch_slot_tun_scale != motor.max_speed_scale
-		# A custom mode's tail (its pitch and volumes) is sent each tick, and the walker's tunables after it.
-		or motor.batch_tun_custom or motor.batch_slot_tun_custom
-	):
-		_native.slot_tun(motor.batch_slot, motor.batch_tun)
-	elif not state.batch_dirty and (
-		Vector3(state._f[0], state._f[1], state._f[2]) != motor.batch_slot_position
-		or Vector3(state._f[3], state._f[4], state._f[5]) != motor.batch_slot_velocity
-	):
-		unmarked += 1
-		push_error("GSFpsMotorBatch: a state's columns changed without GSFpsState.batch_dirty; sent again")
-		if not state.batch_dirty: state.mark_dirty()
-	motor.batch_slot_tun_for = tun
-	motor.batch_slot_tun_rev = tun.revision
-	motor.batch_slot_tun_scale = motor.max_speed_scale
-	motor.batch_slot_tun_custom = motor.batch_tun_custom
-	return motor.batch_slot
+	return _native_rows.slot_for(self, motor, state)
 
 
-# hot-script: picks how far one GSSimMotorBatch call goes; the ticks run there
 func _run(row: int) -> void:
-	var to := row
-	# The loop's first run takes every row it can (a game reads the answers ahead). After a take-back a run ends at the next
-	# player whose game keeps moving it (one riding a push volume): the rows after it would only be taken back again.
-	var again := _out_to > 0
-	while to < _count and _stage[to] == GSFpsMotor.BATCH_READY:
-		to += 1
-		# A body outside the hull world does not tell it where it came to rest: the game does, before the next row.
-		if _meta[(to - 1) * _meta_len] != 3:
-			break
-		if again and _loop - _motors[to - 1].batch_moved_loop <= _MOVED_LOOPS:
-			break
-	if _use_states:
-		for r in range(row, to):
-			var state := _states[r]
-			if state.batch_dirty and _slots[r] >= 0:
-				_native.slot_push(_slots[r], state._f)
-				state.batch_dirty = false
-				pushes += 1
-		if _use_finish:
-			_out = _native.run_slots_into(_slots, _meta, _extra, _cols_new, row, to)
-			finish_runs += 1
-		else:
-			_out = _native.run_slots(_slots, _meta, _extra, row, to)
-		cols_runs += 1
-		state_runs += 1
-	elif _use_cols:
-		_out = _native.run_cols(_bodies, _tuns, _meta, _cols, _extra, _cols_new, row, to)
-		cols_runs += 1
-	elif _meta_len > 3:
-		_out = _native.run_rows(_bodies, _tuns, _meta, _in, row, to)
-	else:
-		_out = _native.run(_bodies, _tuns, _meta, _in, row, to)
-	_out_from = row
-	_out_to = row + _out.size() / _stride
-	rows += _out_to - row
-	runs += 1
+	_native_rows.run(self, row)

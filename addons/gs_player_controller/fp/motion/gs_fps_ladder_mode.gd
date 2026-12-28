@@ -5,9 +5,6 @@ extends GSFpsMoveMode
 ## Ladders are data, not areas, so a client replaying prediction gets the server's answer; the game calls [method update]
 ## once a tick after the move to put a player on; GameSpice Sim's climb takes them off.
 
-## GameSpice Sim's switch into this mode (`GSSimModeSwitch`); null without the library.
-var _switch: Variant = ClassDB.instantiate(&"GSSimModeSwitch") if ClassDB.class_exists(&"GSSimModeSwitch") else null
-
 ## The ladder boxes, world space, metres.
 var volumes: Array[AABB] = []
 
@@ -43,6 +40,8 @@ var wish := Vector3.ZERO
 ## take them straight back. One per player: every player has their own mode.
 var _jumped_off_tick: int = -1000
 
+var _native_volumes: RefCounted = GSNativeHooks.make(&"GSSimFpsVolumes", "no ladders")
+
 
 func _name() -> StringName:
 	return &"ladder"
@@ -54,21 +53,15 @@ func _uses_crouch() -> bool:
 
 ## The ladder the hull at [param feet] touches, or AABB() for none.
 func touching(feet: Vector3, radius: float, height: float) -> AABB:
-	var hull := AABB(feet - Vector3(radius + reach, 0.0, radius + reach),
-		Vector3((radius + reach) * 2.0, height, (radius + reach) * 2.0))
-	for box in volumes:
-		if box.intersects(hull):
-			return box
-	return AABB()
+	return _native_volumes.touching(self, feet, radius, height)
 
 
 ## Once a tick, after the move: a player touching a ladder who is off the ground, or
 ## walking into it, is put on it. Read from the state rather than the command, so it
 ## needs nothing a replayed tick does not have. Noclip, and somebody already on, are left.
-## The rule is GameSpice Sim's `GSSimModeSwitch.ladder`; without the library nobody climbs.
+## The rule is GameSpice Sim's `GSSimFpsVolumes.ladder`; without the library nobody climbs.
 func update(motor: GSFpsMotor, state: GSFpsState) -> void:
-	if _switch != null:
-		_switch.ladder(self, motor, state, get_script() != GSFpsLadderMode)
+	_native_volumes.ladder(self, motor, state, GSFpsState.Mode.NOCLIP)
 
 
 ## The climb itself runs in GameSpice Sim, from the tail [method _native_tail] sends; without the library nobody climbs.
