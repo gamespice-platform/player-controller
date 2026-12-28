@@ -49,67 +49,17 @@ var _had_yaw: bool = false
 ## Whether the player was on the ground on the previous tick.
 var _was_grounded: bool = false
 
+static var _native: RefCounted = GSNativeHooks.make(&"GSSimFpsControllerTick", "no movement statistics")
 
-## Folds one simulated tick in. Call after [method GSFpsMotor.simulate]; [param previous] is null on the first tick.
+
+## Folds one simulated tick in. Call after [method GSFpsMotor.simulate]; a game's own class may use the previous command (null on the first tick).
 func observe(
 	state: GSFpsState,
 	command: GSFpsCommand,
-	previous: GSFpsCommand,
+	_previous: GSFpsCommand,
 	_delta: float
 ) -> void:
-	ticks += 1
-
-	var horizontal := state.horizontal_speed()
-	_speed_sum += horizontal
-	max_speed = maxf(max_speed, horizontal)
-
-	# Detected from the state transition, not the button: a refused press (cooldown, no ground) is not a jump.
-	var grounded := state.is_grounded()
-
-	if _was_grounded and not grounded and state.velocity.y > 0.0:
-		jumps += 1
-		max_jump_speed = maxf(max_jump_speed, horizontal)
-
-		# ground_ticks is the count BEFORE this tick's leap: 1 means the player
-		# touched down on this very tick and jumped straight back out.
-		if state.ground_ticks <= PERFECT_WINDOW_TICKS:
-			measured_jumps += 1
-
-			if state.ground_ticks <= 1:
-				perfect_jumps += 1
-
-	var strafe := 0
-
-	if command.move.x > 0.01:
-		strafe = 1
-	elif command.move.x < -0.01:
-		strafe = -1
-
-	if strafe != 0 and strafe != _last_strafe:
-		strafes += 1
-
-	_last_strafe = strafe
-
-	if not grounded and strafe != 0 and _had_yaw:
-		sync_measures += 1
-
-		# Shortest signed turn, so wrapping past ±180 does not read as a full
-		# rotation the wrong way. A player crossing that boundary mid-strafe would
-		# otherwise lose a chunk of sync for a turn they made correctly.
-		var turn := wrapf(command.yaw - _last_yaw, -180.0, 180.0)
-
-		# Right strafe (+x) accelerates while the view turns right. Yaw is counter-clockwise about +Y, so turning right is
-		# DECREASING yaw; getting this sign wrong yields a plausible number that is 100 minus the truth.
-		if absf(turn) > 0.0001 and signf(-turn) == float(strafe):
-			sync_hits += 1
-
-	_last_yaw = command.yaw
-	_had_yaw = true
-
-	if previous == null:
-		_last_strafe = strafe
-
-	_was_grounded = grounded
+	_native.observe(self, state, command)
 
 
 ## Fraction of strafe ticks that were in sync, 0..1; 1 when nothing was measured, since not strafing is not strafing badly.

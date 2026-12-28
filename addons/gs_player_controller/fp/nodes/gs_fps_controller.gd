@@ -525,118 +525,21 @@ func simulate_own_tick(tick: int, delta: float) -> void:
 ## [method simulate_tick] up to the motor, for a game that runs the motor itself ([GSFpsMotorBatch]); false when the tick does not run.
 ## After the motor's tick the game calls [method end_tick].
 func begin_tick(tick: int, delta: float) -> bool:
-	if not _started or drive == Drive.REMOTE:
-		return false
-
-	var prof_t := Time.get_ticks_usec() if (GSFpsMotor.profile or phase_timers) else 0
-
-	# Re-applied every tick so it cannot be undone by anything that touches the
-	# tunables between ticks.
-	_gate_abilities()
-
-	if current_command == null:
-		# A starved tick repeats the last command (keeps the view and held buttons, drops the
-		# movement), as the netcode expects; a fresh command has yaw and pitch zero and would
-		# turn the player north for a tick.
-		current_command = _repeat_command()
-
-	if not _accept_command(current_command):
-		# Substituted, not skipped: skipping leaves the tick counter behind the server's.
-		current_command = GSFpsCommand.new()
-		current_command.yaw = state.yaw
-		current_command.pitch = state.pitch
-
-	# A reset (setup, teleport) makes the previous state the current one.
-	_position_two_back = _previous_state.position
-	# Only what the render blend reads ([method render_state], [method previous_position]): a whole copy_from is about
-	# 30 property reads a tick per player, on a server that never draws one. Setup and teleport still copy it whole.
-	_previous_state.position = state.position
-	_previous_state.crouch_fraction = state.crouch_fraction
-
-	# The six state columns the edges and the event row read back (API 59), copied straight from the column array into
-	# the preallocated _before_f instead of six getter reads. Copied by index, never assigned: a packed array a Variant
-	# holds is shared, so a plain assignment would see the motor's writes, and a duplicate allocates every tick.
-	var f := state._f
-	_before_f[_Cols.MODE] = f[_Cols.MODE]
-	_before_f[_Cols.POSITION + 1] = f[_Cols.POSITION + 1]
-	_before_f[_Cols.VELOCITY + 1] = f[_Cols.VELOCITY + 1]
-	_before_f[_Cols.CROUCH_FRACTION] = f[_Cols.CROUCH_FRACTION]
-	_before_f[_Cols.SLIDE_TIME] = f[_Cols.SLIDE_TIME]
-	_before_f[_Cols.WALL_RUN_TIME] = f[_Cols.WALL_RUN_TIME]
-	_before_surface = state.surface
-	_before_launches = motor.launches
-	_before_dashes = motor.dashes
-	_before_wall_jumps = motor.wall_jumps
-
-	if prof_t != 0:
-		_lap_ctrl(0, prof_t)
-	_on_pre_simulate(tick, delta)
-
-	motor.batch_events_begin(get_script(), _external_velocity)
-	_consume_external_velocity(state, _replaying)
-
-	# Every tick: a game sets the tunables' mask after setup, and the body copied it when built.
-	if body != null and body.collision_mask != tunables.collision_mask:
-		body.collision_mask = tunables.collision_mask
-
-	if prof_t != 0:
-		_lap_ctrl(1, prof_t)
-	return true
+	var timed := GSFpsMotor.profile or phase_timers
+	var ran: bool = _native_tick.begin(self, tick, delta, timed)
+	if timed:
+		_add_laps()
+	return ran
 
 
 ## [method simulate_tick] after the motor: publishes the tick and emits what changed. With [member event_rows] it emits
 ## nothing: the motor's edges are recorded there, and the surface and modifier changes and [signal simulated] are held
 ## for the game's [method GSFpsControllerBatch.dispatch] (API 54).
 func end_tick(tick: int, delta: float) -> void:
-	var prof_t := Time.get_ticks_usec() if (GSFpsMotor.profile or phase_timers) else 0
-	if prof_t != 0:
-		_lap_ctrl_at = prof_t
-
-	_tick = tick
-	motor.batch_events_take()
-	_publish()
-	var rows := event_rows
-	_ev_side = 0
-	if rows == null:
-		_emit_early_edges()
-	if prof_t != 0:
-		_lap_ctrl(3, prof_t)
-	# The crouch edge rides in the table with the motor's other edges.
-	_report_changes(_before_f[_Cols.CROUCH_FRACTION] > 0.001 if rows == null else state.is_crouched(), _before_surface)
-	if prof_t != 0:
-		_lap_ctrl(4, prof_t)
-
-	if rows != null:
-		if (
-			motor.batch_before and motor.tick_events & GSFpsMotor.EVENTS_KNOWN != 0 and not state.batch_dirty
-			and rows.slots_ready()
-		):
-			# The batch ran the whole tick and nothing wrote the state since: GameSpice Sim's row holds before and after.
-			rows.record_slot(event_entity, GSFpsTickEvents.FLAG_REPLAYING if _replaying else 0, tunables.step_height,
-				motor.batch_slot)
-		else:
-			_record_event_row(rows)
-		rows.mark_side(_ev_side | GSFpsTickEvents.SIDE_SIMULATED)
-	elif not _replaying:
-		_emit_late_edges()
-
-	# Not during a replay: the statistics have seen that tick, and a lossy client would double-count.
-	if not _replaying:
-		state.airborne_time = (state.airborne_time + delta) if state.mode == GSFpsState.Mode.AIR else 0.0
-	if not _replaying and observe_stats:
-		stats.observe(state, current_command, _stats_previous, delta)
-		# Observe only asks whether there was a previous command (null on the first tick and after a style change), never reads it: with perf_caches one object kept, not one allocated a tick.
-		if not motor.perf_caches or _stats_previous == null:
-			_stats_previous = current_command.duplicate_command()
-
-	if prof_t != 0:
-		_lap_ctrl(5, prof_t)
-	_on_post_simulate(tick, delta)
-
-	if rows == null:
-		simulated.emit(tick, state)
-	if prof_t != 0:
-		_lap_ctrl(6, prof_t)
+	var timed := GSFpsMotor.profile or phase_timers
+	_native_tick.end(self, tick, delta, timed)
+	if timed:
+		_add_laps()
 
 
 ## Per-phase microseconds of [method simulate_tick] outside the motor, filled only while [member GSFpsMotor.profile] is on: pre (copy, gates), consume+mask, motor, publish, report, signals+stats, post.
@@ -657,6 +560,14 @@ func _lap_ctrl(phase: int, start: int) -> void:
 	_lap_ctrl_at = now
 
 
+## Adds what the native halves of a tick took to [member phase_us].
+func _add_laps() -> void:
+	var laps: PackedInt64Array = _native_tick.laps()
+	for phase in laps.size():
+		phase_us[phase] += laps[phase]
+	_lap_ctrl_at = Time.get_ticks_usec()
+
+
 ## Emits the change signals for anything the tick altered.
 ## Diffed here so a game gets one edge per change instead of polling. With [member event_rows] the surface and modifier
 ## changes are held for [method GSFpsControllerBatch.dispatch] instead ([member _ev_side]).
@@ -664,92 +575,24 @@ func _report_changes(
 	before_crouched: bool,
 	before_surface: StringName
 ) -> void:
-	if state.is_crouched() != before_crouched:
-		crouch_changed.emit(state.is_crouched())
-
-	var held := event_rows != null
-	if state.surface != before_surface:
-		if held:
-			_ev_surface_from = before_surface
-			_ev_surface_to = state.surface
-			_ev_side |= GSFpsTickEvents.SIDE_SURFACE
-		else:
-			surface_changed.emit(before_surface, state.surface)
-
-	# Modifiers are diffed against a baseline that persists across ticks, not one captured at the top of this one:
-	# a modifier applied between ticks is already present when the next starts, so a same-tick baseline never reports "added".
-	# It also reports state at a tick boundary, where the replicated copy changes, so client and server agree when it started.
-	if state.modifiers == _last_modifiers:
-		return
-
-	var before_modifiers := _last_modifiers
-	_last_modifiers = state.modifiers.duplicate()
-	if held:
-		_ev_added.clear()
-		_ev_removed.clear()
-
-	# Small arrays — usually empty, rarely more than two or three — so a linear
-	# comparison is cheaper than building sets to diff them.
-	for entry in state.modifiers:
-		if not _contains_modifier(before_modifiers, entry.x):
-			var added := motor.modifier_at(entry.x)
-			if added != null:
-				if held:
-					_ev_added.append(added.id)
-				else:
-					modifier_added.emit(added.id)
-
-	for entry in before_modifiers:
-		if not _contains_modifier(state.modifiers, entry.x):
-			var removed := motor.modifier_at(entry.x)
-			if removed != null:
-				if held:
-					_ev_removed.append(removed.id)
-				else:
-					modifier_removed.emit(removed.id)
-	if held and not (_ev_added.is_empty() and _ev_removed.is_empty()):
-		_ev_side |= GSFpsTickEvents.SIDE_MODIFIERS
-
-
-static func _contains_modifier(entries: Array[Vector2i], index: int) -> bool:
-	for entry in entries:
-		if entry.x == index:
-			return true
-	return false
+	_native_tick.report(self, before_crouched, before_surface)
 
 
 ## Closes off anything this instance is not permitted to do.
 ## Two gates: [member GSFpsTunables.can_noclip] is shared config the client holds and sets the command bit for; [member allow_noclip] is one controller's property a server grants per player.
 func _gate_abilities() -> void:
-	if tunables != null and not allow_noclip and tunables.can_noclip:
-		tunables.can_noclip = false
+	_native_tick.gate(self)
 
 
+## The command of a starved tick: the last view and held buttons, no movement (running on in a direction the player may
+## have released walks people off ledges).
 func _repeat_command() -> GSFpsCommand:
-	var repeated := GSFpsCommand.new()
-	repeated.buttons = state.previous_buttons
-	repeated.yaw = state.yaw
-	repeated.pitch = state.pitch
-	# Movement is dropped but buttons are kept: a held crouch should stay held
-	# through a dropped packet, whereas continuing to run in a direction the player
-	# may have released is the version of this that walks people off ledges.
-	return repeated
+	return _native_tick.repeated(self)
 
 
 ## Writes the simulated state out to the scene.
 func _publish() -> void:
-	var pt := Time.get_ticks_usec() if (GSFpsMotor.profile or phase_timers) else 0
-	# Written only when the node is elsewhere: a write, even of the same place, walks the whole body subtree (hitboxes, figure)
-	# marking transforms dirty, several microseconds a player a tick, and a player standing still did that every tick.
-	if _body_node != null:
-		var f := state._f
-		var at := Vector3(f[0], f[1], f[2])
-		if _body_node.global_position != at:
-			_body_node.global_position = at
-	if pt != 0:
-		phase_us[7] += Time.get_ticks_usec() - pt
-
-	_apply_collider(state)
+	_native_tick.publish(self)
 
 
 ## Moves the player, discarding velocity and smoothing.

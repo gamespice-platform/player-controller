@@ -34,50 +34,17 @@ var _ev_removed: Array[StringName] = []
 
 ## Mode, landing, jump and step edges, emitted now (before the crouch and surface ones).
 func _emit_early_edges() -> void:
-	var before_mode := int(_before_f[_Cols.MODE])
-	if motor.may_change(GSFpsMotor.EVENT_MODE) and before_mode != state.mode:
-		mode_changed.emit(before_mode, state.mode)
-		if state.mode == GSFpsState.Mode.GROUND and before_mode == GSFpsState.Mode.AIR:
-			landed.emit(absf(_before_height().y))
-		elif state.mode == GSFpsState.Mode.AIR and before_mode == GSFpsState.Mode.GROUND and state.velocity.y > 0.0:
-			jumped.emit()
-
-	# A grounded tick that gained height is a stair step, not a jump: the view absorbs it, no jolt per tread.
-	if motor.may_change(GSFpsMotor.EVENT_Y) and state.mode == GSFpsState.Mode.GROUND:
-		var gained := state.position.y - _before_height().x
-		if gained > 0.001 and gained <= tunables.step_height + 0.01:
-			_step_up(gained)
+	_native_tick.early_edges(self)
 
 
 ## Slide, launch, dash, wall jump, wall run and view turn edges, emitted now; never during a replay.
 func _emit_late_edges() -> void:
-	if motor.may_change(GSFpsMotor.EVENT_SLIDE) and state.is_sliding() != (_before_f[_Cols.SLIDE_TIME] >= 0.0):
-		slide_changed.emit(state.is_sliding())
-	if motor.launches != _before_launches:
-		launched.emit()
-	if motor.dashes != _before_dashes:
-		dashed.emit()
-	if motor.wall_jumps != _before_wall_jumps:
-		wall_jumped.emit()
-	if motor.may_change(GSFpsMotor.EVENT_WALL_RUN) and state.is_wall_running() != (_before_f[_Cols.WALL_RUN_TIME] >= 0.0):
-		wall_run_changed.emit(state.is_wall_running())
-	if motor.view_turn != 0.0:
-		_view_turn(motor.view_turn)
+	_native_tick.late_edges(self)
 
 
 ## This tick's before and after into [member event_rows].
 func _record_event_row(rows: GSFpsTickEvents) -> void:
-	var b_bits := (GSFpsTickEvents.BIT_CROUCHED if _before_f[_Cols.CROUCH_FRACTION] > 0.001 else 0) \
-		| (GSFpsTickEvents.BIT_SLIDING if _before_f[_Cols.SLIDE_TIME] >= 0.0 else 0) \
-		| (GSFpsTickEvents.BIT_WALL_RUNNING if _before_f[_Cols.WALL_RUN_TIME] >= 0.0 else 0)
-	var height := _before_height()
-	var a_bits := (GSFpsTickEvents.BIT_CROUCHED if state.is_crouched() else 0) \
-		| (GSFpsTickEvents.BIT_SLIDING if state.is_sliding() else 0) \
-		| (GSFpsTickEvents.BIT_WALL_RUNNING if state.is_wall_running() else 0)
-	rows.record(event_entity, GSFpsTickEvents.FLAG_REPLAYING if _replaying else 0, tunables.step_height,
-		int(_before_f[_Cols.MODE]), height.x, height.y, b_bits, _before_launches, _before_dashes, _before_wall_jumps,
-		state.mode, state.position.y, state.velocity.y, a_bits, motor.launches, motor.dashes, motor.wall_jumps,
-		motor.view_turn)
+	_native_tick.record(self, rows)
 
 
 ## Emits the events of [param events] from [param cursor] on that belong to the entity at [param cursor] (this
