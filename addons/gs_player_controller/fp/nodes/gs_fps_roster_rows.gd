@@ -55,7 +55,7 @@ func _init() -> void:
 ## Whether [method tick] may run now; false, and the game runs its own loop.
 func ready() -> bool:
 	if (not native or _loop == null or _probe == null or not Walk.enabled or not _walk._available or _walk._busy
-			or not Batch.roster or GSFpsMotor.profile or (_hulls() and view.native_view() == null)):
+			or GSFpsMotor.profile or (_hulls() and view.native_view() == null)):
 		return false
 	# The batch's flags follow its switches from one start to the next.
 	return _walk._motors.start(1.0) and _probe._walk_flags(_walk._motors, _walk._events) >= 0

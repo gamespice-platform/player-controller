@@ -58,7 +58,7 @@ func tick(controller: GSFpsController, tick_number: int, delta: float) -> bool:
 ## [method tick] without the fallback (API 86): false, and nothing happened, when this tick is the controller's own to run.
 # hot-script: picks the lane and runs the game's hooks and signals; GSSimRosterTick.walk_row runs the tick
 func walk(controller: GSFpsController, tick_number: int, delta: float) -> bool:
-	if (_busy or not enabled or not _available or delta <= 0.0 or not Batch.roster or GSFpsMotor.profile
+	if (_busy or not enabled or not _available or delta <= 0.0 or GSFpsMotor.profile
 			or controller.event_rows != null or not controller._started
 			or controller.drive == GSFpsController.Drive.REMOTE or controller.motor.get_script() != GSFpsMotor):
 		return false

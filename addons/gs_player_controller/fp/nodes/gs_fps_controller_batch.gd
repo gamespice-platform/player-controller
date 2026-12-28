@@ -26,10 +26,9 @@ extends RefCounted
 ## A game with a native part of its own for the players that move hands the rows between those runs over too (API 81):
 ## [member active] ends the controllers and does the game's work after them, player by player, in one native call.
 ##
-## A controller whose script overrides none of [constant INLINED] has its tick start ([method tick_filled]) and tick end run
-## in this file's own loops, one script call for the whole run instead of a dozen per player, and the nodes of a run of rows
-## are put in place by one native call (API 74, [member roster]). Any other controller, and every one while the phase timers
-## run, has its own [method GSFpsController.begin_tick] and [method GSFpsController.end_tick] called as before.
+## The loops run in GameSpice Sim ([code]GSSimControllerBatch[/code]); without it nothing ticks. They start and end a
+## controller whose script overrides none of [constant INLINED] themselves. Any other controller, and every one while the
+## phase timers run, has its own [method GSFpsController.begin_tick] and [method GSFpsController.end_tick] called.
 ##
 ## No class_name: preload by path ([code]fp/nodes/gs_fps_controller_batch.gd[/code]); [code]examples/roster_rows_parity[/code]
 ## holds it to the one-by-one course.
@@ -50,29 +49,15 @@ const HOOKS: Array[StringName] = [&"_on_pre_simulate", &"_on_post_simulate"]
 ## walked with them ([code]fp/nodes/gs_fps_roster_walk.gd[/code], API 79). It promises, for what extends it too, that its
 ## [code]_on_pre_simulate[/code] changes the world only (it poses a platform), never the state, the motor or the command.
 const WALK_HOOKS := &"WALK_HOOKS"
-const PLACE_CLASS := &"GSSimBodyPlace"
 const ROSTER_CLASS := &"GSSimRosterTick"
+const LOOP_CLASS := &"GSSimControllerBatch"
 ## The answer bits of [code]GSSimRosterTick.walk_row[/code].
-const LANE_RAN := 2
 const LANE_ENDED := 4
-const LANE_OPENED := 16
-const LANE_PLACED := 32
-const LANE_MOVED := 64
-const _Cols := preload("../core/gs_fps_state_columns.gd")
 
-## Off: every controller's own begin_tick and end_tick, as before API 74. An operator's switch, and what the parity course compares.
-static var roster: bool = true
-## Off: the nodes are written one by one in script.
-static var native_place: bool = true
-## Off: the loops here start and end every plain controller's tick in script. On, GameSpice Sim does it in one call per run of
-## players on a steady tick (API 76); a player it leaves, and every one with an override or an event to report, runs here.
-static var native_roster: bool = true
-## Off: a walked tick is started, moved and ended in separate native calls (API 85).
-static var native_lane: bool = true
-## Since the program started: tick starts and tick ends run in the loops here, native place calls, the rows they took, the nodes moved.
+## Since the program started: tick starts and tick ends run in the loops, place calls, the rows they took, the nodes moved.
 static var roster_begins: int = 0
 static var roster_ends: int = 0
-## Of [member roster_begins] and [member roster_ends], the ones GameSpice Sim ran ([member native_roster]).
+## Of [member roster_begins] and [member roster_ends], the ones run many at a time on a steady tick.
 static var native_begins: int = 0
 static var native_ends: int = 0
 ## Ticks of [method tick_one] GameSpice Sim ran whole, since the program started (API 85).
@@ -122,27 +107,21 @@ var span_post := Callable()
 var active := Callable()
 ## 1 for a row whose tick end the loops here may run, settled at its tick start.
 var _plain := PackedByteArray()
-var _place: Object = null
-var _place_nodes: Array = []  # perf-lint: allow untyped_array passed to a Rust #[func] VarArray param (typed fails, error 1337)
-var _place_slots := PackedInt64Array()
-var _placing: int = 0
 var _roster_tick: Object = null
-## [member _roster_tick] takes a lane's whole tick (gs-sim API 98).
-var _lane_ok: bool = false
+## The loops; null without GameSpice Sim.
+var _loop: Object = null
 ## Set by [method open_lane]: the caller runs the controller's [constant HOOKS], so they do not count as overrides here.
 var hooked: bool = false
 
 
 func _init() -> void:
-	if ClassDB.class_exists(PLACE_CLASS) and ClassDB.class_has_method(PLACE_CLASS, &"place_slots"):
-		_place = ClassDB.instantiate(PLACE_CLASS)
-	if ClassDB.class_exists(ROSTER_CLASS) and ClassDB.class_has_method(ROSTER_CLASS, &"finish_rows"):
-		_roster_tick = ClassDB.instantiate(ROSTER_CLASS)
-		_roster_tick.call(&"setup", is_plain, GSFpsMotor, GSFpsState, GSFpsMotor.BATCH_READY)
-		_roster_ticks.append(weakref(_roster_tick))
-		_lane_ok = ClassDB.class_has_method(ROSTER_CLASS, &"walk_row")
-	_place_nodes.resize(SPAN_ROWS)
-	var _s := _place_slots.resize(SPAN_ROWS)
+	if not ClassDB.class_exists(LOOP_CLASS):
+		return
+	_roster_tick = ClassDB.instantiate(ROSTER_CLASS)
+	_roster_tick.call(&"setup", is_plain, GSFpsMotor, GSFpsState, GSFpsMotor.BATCH_READY)
+	_roster_ticks.append(weakref(_roster_tick))
+	_loop = ClassDB.instantiate(LOOP_CLASS)
+	_loop.call(&"setup", GSFpsController, GSFpsMotor)
 
 
 ## Reason -> how many tick starts GameSpice Sim left to the script for it, over the batches alive now (API 82). Empty with a
@@ -179,38 +158,27 @@ func resize(n: int) -> void:
 ## the controller's tick; [param told] is [method GSFpsMotorBatch.finish]'s answer, and a post that moves the player calls
 ## [method GSFpsMotorBatch.moved_after]. [param events] takes every row's motor edges (required: null is refused loudly).
 ## Answers the rows that ran a motor tick.
+# native-twin: GSSimControllerBatch.tick
 func tick(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, pre: Callable, live: Callable, post: Callable) -> int:
 	if events == null:
 		push_error("GSFpsControllerBatch.tick: an event table is required; nothing ticked")
 		return 0
-	var n := controllers.size()
-	var flat := roster and not GSFpsMotor.profile
-	for i in range(n):
-		rows[i] = ABSENT
-		var controller := controllers[i]
-		if controller == null:
-			continue
-		var d: float = pre.call(i)  # perf-lint: allow dynamic_call the game hook per row is the batch API (level 53)
-		if d < 0.0:
-			continue
-		deltas[i] = d
-		_plain[i] = int(flat and is_plain(controller.get_script()))
-		if d > 0.0 and controller.begin_tick(tick_number, d):
-			rows[i] = batch.add(controller.motor, controller.state, controller.current_command, d)
-		else:
-			rows[i] = NO_MOTOR
-	return _finish_rows(batch, tick_number, events, live, post)
+	if _loop == null:
+		return 0
+	return _loop.call(&"tick", self, batch, tick_number, events, pre, live, post)  # perf-lint: allow dynamic_call gs-sim class, reached by name; once a tick
 
 
 ## [method tick] with every row prepared by the game beforehand (API 60): [member deltas] holds each row's delta (below
 ## zero leaves it out, zero keeps it without a motor tick) and its controller's command is applied. [param live] and
 ## [param post] are [method tick]'s. Answers the rows that ran a motor tick.
+# native-twin: GSSimControllerBatch.filled
 func tick_filled(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, live: Callable, post: Callable) -> int:
 	if events == null:
 		push_error("GSFpsControllerBatch.tick_filled: an event table is required; nothing ticked")
 		return 0
-	_begin_filled(batch, tick_number)
-	return _finish_rows(batch, tick_number, events, live, post)
+	if _loop == null:
+		return 0
+	return _loop.call(&"filled", self, batch, tick_number, events, live, post)  # perf-lint: allow dynamic_call gs-sim class, reached by name; once a tick
 
 
 ## Whether [param script] leaves every one of [constant INLINED] as [GSFpsController] has it.
@@ -264,85 +232,32 @@ func open_lane(controller: GSFpsController) -> bool:
 
 ## One tick of the lane's controller ([method open_lane]); false when it does not tick. Its signals wait in [param events]
 ## for the caller, who runs a [member hooked] lane's hooks too. No row there: a native tick without an edge.
-# native-twin: GSSimRosterTick.walk_row
+# native-twin: GSSimControllerBatch.one
 func tick_one(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, delta: float) -> bool:
 	deltas[0] = delta
-	var controller := controllers[0]
-	var took := 0
-	var flags := _walk_flags(batch, events)
-	var offered := flags >= 0
-	if offered:
-		controller.event_rows = events
-		controller.event_entity = 0
-		took = _walk_native(batch, tick_number, events, delta, flags)
-		if took & LANE_ENDED != 0:
-			controller.event_rows = null
-			return true
-		controller.event_rows = null
-	return tick_rest(batch, tick_number, events, delta, took, not offered)
+	return _loop != null and _loop.call(&"one", self, batch, tick_number, events, delta)  # perf-lint: allow dynamic_call gs-sim class, reached by name; once a tick
 
 
 ## What is left of [method tick_one] after a native call answered [param took] without [constant LANE_ENDED] (API 88).
 ## [param offer] off: GameSpice Sim refused the row already.
-# native-twin: GSSimRosterTick.walk_row
+# native-twin: GSSimControllerBatch.rest
 func tick_rest(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, delta: float, took: int, offer: bool) -> bool:
 	deltas[0] = delta
-	var controller := controllers[0]
-	if took == 0:
-		_begin_filled(batch, tick_number, offer)
-	var row := rows[0]
-	if row < 0:
-		return false
-	controller.event_rows = events
-	controller.event_entity = 0
-	var slots := events.slots_ready()
-	if not (slots and _plain[0] != 0 and _ends_native(batch) and batch.answered(row)
-			and _end_native(batch, tick_number, events, 0, 1) > 0):
-		var _told := batch.finish(row)
-		if _plain[0] != 0:
-			_end_plain(controller, tick_number, delta, events, slots, false)
-		else:
-			controller.end_tick(tick_number, delta)
-	controller.event_rows = null
-	return true
+	return _loop != null and _loop.call(&"rest", self, batch, tick_number, events, took, offer)  # perf-lint: allow dynamic_call gs-sim class, reached by name; once a tick
 
 
 ## [method GSFpsMotorBatch.roster_flags] when [method tick_one] may offer its tick to GameSpice Sim whole, else -1 (API 85).
-# hot-script: switches read once before the native call
+# hot-script: hook switches read once before the native call
 func _walk_flags(batch: GSFpsMotorBatch, events: GSFpsTickEvents) -> int:
 	const NEEDS := GSFpsMotorBatch.ROSTER_EVENTS | GSFpsMotorBatch.ROSTER_BEFORE
-	if not (native_lane and _lane_ok and native_roster and native_place and events.slots_ready()) or GSFpsMotor.profile:
+	if _loop == null or not events.slots_ready() or GSFpsMotor.profile:
 		return -1
 	var flags := batch.roster_flags()
 	return flags if flags >= 0 and flags & NEEDS == NEEDS else -1
 
 
-## The lane's whole tick in one native call; its LANE_ bits. 0: nothing happened and the script ticks the player. Without
-## [constant LANE_ENDED] [param batch] holds the begun row and the script ends it.
-# native-twin: GSSimRosterTick.walk_row
-func _walk_native(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, delta: float, flags: int) -> int:
-	var at := Time.get_ticks_usec() if native_timers else 0
-	var took: int = _roster_tick.call(&"walk_row", self, batch, events, events.native_table(), tick_number, delta, flags)  # perf-lint: allow dynamic_call one native call for a player's whole tick (level 98)
-	if at != 0:
-		native_begin_us += Time.get_ticks_usec() - at
-	if took == 0:
-		return 0
-	roster_begins += 1
-	native_begins += 1
-	batch.count_lane(took & LANE_OPENED != 0, took & LANE_RAN != 0)
-	if took & LANE_ENDED != 0:
-		roster_ends += 1
-		native_ends += 1
-		native_lanes += 1
-		var placed := int(took & LANE_PLACED != 0)
-		place_calls += placed
-		place_rows += placed
-		place_moved += int(took & LANE_MOVED != 0)
-	return took
-
-
 ## Counts the rows of one [code]GSSimRosterLanes.run[/code] (API 88): [param begun] taken, [param ended] of them to the end.
-# hot-script: counters beside the native call
+# hot-script: hook counters beside the native call
 static func count_lanes(begun: int, ended: int, placed: int, moved: int) -> void:
 	roster_begins += begun
 	native_begins += begun
@@ -354,296 +269,11 @@ static func count_lanes(begun: int, ended: int, placed: int, moved: int) -> void
 	place_moved += moved
 
 
-## [method tick_filled]'s first loop: [method GSFpsController.begin_tick] and [method GSFpsMotorBatch.add] of every row in order,
-## the former written out for a plain controller. [param offer] off: GameSpice Sim refused these rows already.
-func _begin_filled(batch: GSFpsMotorBatch, tick_number: int, offer: bool = true) -> void:
-	var flat := roster and not GSFpsMotor.profile
-	var flags := batch.roster_flags() if offer and flat and native_roster and _roster_tick != null else -1
-	if flags >= 0:
-		batch.reserve(controllers.size())
-	var taken := 0
-	for i in range(controllers.size()):
-		if i < taken:
-			continue
-		if flags >= 0:
-			var at_begin := Time.get_ticks_usec() if native_timers else 0
-			var begun: Vector2i = _roster_tick.call(&"begin_rows", self, batch, batch.native(), i, flags)  # perf-lint: allow dynamic_call one native call per run of steady players (level 76)
-			taken = begun.x
-			roster_begins += begun.y
-			native_begins += begun.y
-			if at_begin != 0:
-				native_begin_us += Time.get_ticks_usec() - at_begin
-			if taken > i:
-				continue
-		rows[i] = ABSENT
-		var c := controllers[i]
-		var d := deltas[i]
-		if c == null or d < 0.0:
-			continue
-		rows[i] = NO_MOTOR
-		var script: Script = c.get_script()
-		var plain := flat and (is_plain(script) or (hooked and is_hooked(script)))
-		_plain[i] = int(plain)
-		if d == 0.0:
-			continue
-		if not plain:
-			if c.begin_tick(tick_number, d):
-				rows[i] = batch.add(c.motor, c.state, c.current_command, d)
-			continue
-		if not c._started or c.drive == GSFpsController.Drive.REMOTE:
-			continue
-		roster_begins += 1
-		var tunables := c.tunables
-		if tunables != null and tunables.can_noclip:
-			c._gate_abilities()
-		if c.current_command == null:
-			c.current_command = c._repeat_command()
-		var state := c.state
-		var motor := c.motor
-		var f := state._f
-		var previous := c._previous_state
-		c._position_two_back = previous.position
-		previous.position = Vector3(f[0], f[1], f[2])
-		previous.crouch_fraction = f[_Cols.CROUCH_FRACTION]
-		var before := c._before_f
-		before[_Cols.MODE] = f[_Cols.MODE]
-		before[_Cols.POSITION + 1] = f[_Cols.POSITION + 1]
-		before[_Cols.VELOCITY + 1] = f[_Cols.VELOCITY + 1]
-		before[_Cols.CROUCH_FRACTION] = f[_Cols.CROUCH_FRACTION]
-		before[_Cols.SLIDE_TIME] = f[_Cols.SLIDE_TIME]
-		before[_Cols.WALL_RUN_TIME] = f[_Cols.WALL_RUN_TIME]
-		c._before_surface = state.surface
-		c._before_launches = motor.launches
-		c._before_dashes = motor.dashes
-		c._before_wall_jumps = motor.wall_jumps
-		motor.batch_events_begin(GSFpsController if hooked else script, c._external_velocity)
-		if c._external_velocity != Vector3.ZERO:
-			c._consume_external_velocity(state, c._replaying)
-		var body := c.body
-		if body != null and body.collision_mask != tunables.collision_mask:
-			body.collision_mask = tunables.collision_mask
-		rows[i] = batch.add(motor, state, c.current_command, d)
-
-
-## A plain controller's [method GSFpsController.end_tick] with [member GSFpsController.event_rows] set. Its node waits for
-## [method _place_waiting] when [param together] and the motor's resident row holds the tick's result.
-func _end_plain(c: GSFpsController, tick_number: int, delta: float, events: GSFpsTickEvents, slots: bool, together: bool) -> void:
-	roster_ends += 1
-	var motor := c.motor
-	var state := c.state
-	c._tick = tick_number
-	motor.batch_events_take()
-	var resident := motor.batch_before and motor.tick_events & GSFpsMotor.EVENTS_KNOWN != 0 and not state.batch_dirty
-	var node := c._body_node
-	if node != null:
-		if together and resident:
-			_place_nodes[_placing] = node
-			_place_slots[_placing] = motor.batch_slot
-			_placing += 1
-		else:
-			var f := state._f
-			var at := Vector3(f[0], f[1], f[2])
-			if node.global_position != at:
-				node.global_position = at
-	if c._capsule != null:
-		c._apply_collider(state)
-	c._ev_side = 0
-	if state.surface != c._before_surface or state.modifiers != c._last_modifiers:
-		c._report_changes(state.is_crouched(), c._before_surface)
-	if resident and slots:
-		events.record_slot(c.event_entity, GSFpsTickEvents.FLAG_REPLAYING if c._replaying else 0, c.tunables.step_height, motor.batch_slot)
-	else:
-		c._record_event_row(events)
-	events.mark_side(c._ev_side | GSFpsTickEvents.SIDE_SIMULATED)
-	if c._replaying:
-		return
-	state.airborne_time = (state.airborne_time + delta) if state.mode == GSFpsState.Mode.AIR else 0.0
-	if c.observe_stats:
-		c.stats.observe(state, c.current_command, c._stats_previous, delta)
-		if not motor.perf_caches or c._stats_previous == null:
-			c._stats_previous = c.current_command.duplicate_command()
-
-
-## Whether [method _end_native] may be offered this loop's rows.
-func _ends_native(batch: GSFpsMotorBatch) -> bool:
-	return native_roster and native_place and _roster_tick != null and batch.roster_flags() >= 0
-
-
-## Puts the nodes [method _end_plain] left waiting where their resident rows say, in one native call.
-func _place_waiting(batch: GSFpsMotorBatch) -> void:
-	if _placing == 0:
-		return
-	place_calls += 1
-	place_rows += _placing
-	var moved: int = _place.call(&"place_slots", batch.native(), _place_nodes, _place_slots, _placing)  # perf-lint: allow dynamic_call one native call per run of rows (level 74)
-	place_moved += moved
-	_placing = 0
-
-
-## The motor and controller tick ends of the plain rows [param from] up to [param to], all answered, as far as GameSpice Sim
-## takes them ([member native_roster]). Answers the row after them; [param from] when it took none, and nothing happened.
-func _end_native(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, from: int, to: int) -> int:
-	_place_waiting(batch)
-	var at_end := Time.get_ticks_usec() if native_timers else 0
-	var ended: Vector4i = _roster_tick.call(&"finish_rows", self, batch, events, tick_number, from, to)  # perf-lint: allow dynamic_call one native call per run of rows (level 76)
-	roster_ends += ended.y
-	native_ends += ended.y
-	if at_end != 0:
-		native_end_us += Time.get_ticks_usec() - at_end
-	place_calls += int(ended.z > 0)
-	place_rows += ended.z
-	place_moved += ended.w
-	return ended.x
-
-
-## Offers the rows from [param from] on to [member active]. Answers its words; empty when it took nothing.
-func _run_active(batch: GSFpsMotorBatch, events: GSFpsTickEvents, from: int) -> PackedInt64Array:
-	_place_waiting(batch)
-	var at_end := Time.get_ticks_usec() if native_timers else 0
-	var said: PackedInt64Array = active.call(_roster_tick, events, from)  # perf-lint: allow dynamic_call one game hook per run of rows (level 81)
-	if said.size() < 5 or said[2] == 0:
-		return PackedInt64Array()
-	roster_ends += said[2]
-	native_ends += said[2]
-	if at_end != 0:
-		native_end_us += Time.get_ticks_usec() - at_end
-	place_calls += int(said[3] > 0)
-	place_rows += said[3]
-	place_moved += said[4]
-	return said
-
-
-## Both calls' second loop: each prepared row's motor answer, its controller's tick end and the game's hooks, in order.
-func _finish_rows(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, live: Callable, post: Callable) -> int:
-	var n := controllers.size()
-	var motored := 0
-	var spans := span.is_valid() and span_post.is_valid()
-	if spans:
-		span_rows.fill(0)
-	var spanned := 0
-	var slots := events.slots_ready()
-	var ends := slots and _ends_native(batch)
-	var actives := ends and active.is_valid()
-	for i in range(n):
-		if i < spanned:
-			continue
-		var row := rows[i]
-		if row == ABSENT:
-			continue
-		if spans and span_rows[i] != 0 and (row >= 0 or span_rests):
-			spanned = _run_span(batch, tick_number, events, i)
-			if spanned > i:
-				for k in range(i, spanned):
-					motored += int(rows[k] >= 0)
-				continue
-		if actives and row >= 0 and _plain[i] != 0 and batch.answered(row):
-			var said := _run_active(batch, events, i)
-			if not said.is_empty():
-				motored += said[2]
-				spanned = said[0]
-				if said[1] != 0:
-					# Its controller has ended; the game's part is the script's.
-					var waits := controllers[spanned]
-					waits.event_rows = events
-					waits.event_entity = spanned
-					post.call(spanned, rows[spanned], said[1] == 2)  # perf-lint: allow dynamic_call the game hook per row is the batch API (level 53)
-					waits.event_rows = null
-					spanned += 1
-				continue
-		if not bool(live.call(i)):  # perf-lint: allow dynamic_call the game hook per row is the batch API (level 53)
-			faults += 1
-			if row >= 0:
-				batch.skip(row)
-			continue
-		var controller := controllers[i]
-		controller.event_rows = events
-		controller.event_entity = i
-		var told := false
-		if row >= 0:
-			motored += 1
-			if controller.has_external_velocity():
-				faults += 1
-			if ends and _plain[i] != 0 and batch.answered(row) and _end_native(batch, tick_number, events, i, i + 1) > i:
-				told = batch.told(row)
-			else:
-				told = batch.finish(row)
-				if _plain[i] != 0:
-					_end_plain(controller, tick_number, deltas[i], events, slots, false)
-				else:
-					controller.end_tick(tick_number, deltas[i])
-		post.call(i, row, told)  # perf-lint: allow dynamic_call the game hook per row is the batch API (level 53)
-		controller.event_rows = null
-	return motored
-
-
-## The run of marked rows from [param from] on, taken together as far as the game goes ([member span]). Answers the row after
-## it; [param from] when none was taken, and nothing happened.
-func _run_span(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, from: int) -> int:
-	var most := mini(controllers.size(), from + SPAN_ROWS)
-	var limit := from
-	var first := -1
-	var next := -1
-	while limit < most and span_rows[limit] != 0:
-		var row := rows[limit]
-		if row >= 0:
-			if (next >= 0 and row != next) or controllers[limit].has_external_velocity():
-				break
-			if first < 0:
-				first = row
-			next = row + 1
-		elif row != NO_MOTOR or not span_rests or controllers[limit].state.batch_dirty:
-			break
-		limit += 1
-	if first >= 0:
-		var ready := batch.ready_to(first, next)
-		if ready < next:
-			limit = from
-			while rows[limit] < ready:
-				limit += 1
-	if limit == from:
-		return from
-	var to: int = span.call(from, limit)  # perf-lint: allow dynamic_call one game hook per run of rows (level 71)
-	var slots := events.slots_ready()
-	var together := native_place and _place != null and batch.native() != null
-	var ends := slots and _ends_native(batch)
-	var taken := from
-	for i in range(from, to):
-		if i < taken or rows[i] < 0:
-			continue
-		if ends and _plain[i] != 0:
-			taken = _end_native(batch, tick_number, events, i, to)
-			if taken > i:
-				continue
-		var controller := controllers[i]
-		controller.event_rows = events
-		controller.event_entity = i
-		var _told := batch.finish(rows[i])
-		if _plain[i] != 0:
-			_end_plain(controller, tick_number, deltas[i], events, slots, together)
-		else:
-			# Its own hooks may look at the players before it.
-			_place_waiting(batch)
-			controller.end_tick(tick_number, deltas[i])
-		controller.event_rows = null
-	_place_waiting(batch)
-	if to > from:
-		span_post.call(from, to)  # perf-lint: allow dynamic_call one game hook per run of rows (level 71)
-	return to
-
-
 ## After [method tick]: derives [param events] once and emits every row's signals through its controller
 ## ([method GSFpsController.dispatch_row], entities being row numbers as [method tick] records them), then clears the
 ## table. Answers the derived events.
+# native-twin: GSSimControllerBatch.dispatch
 func dispatch(events: GSFpsTickEvents) -> int:
-	var count := events.derive()
-	var n := controllers.size()
-	var cursor := 0
-	for r in range(events.row_count):
-		var e := events.entity_at(r)
-		var controller: GSFpsController = controllers[e] if e >= 0 and e < n else null
-		if controller == null:
-			cursor = events.skip(cursor, e)
-			continue
-		cursor = controller.dispatch_row(events, r, cursor)
-	events.clear()
-	return count
+	if _loop == null:
+		return 0
+	return _loop.call(&"dispatch", controllers, events)  # perf-lint: allow dynamic_call gs-sim class, reached by name; once a tick
