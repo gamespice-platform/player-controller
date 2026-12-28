@@ -31,26 +31,8 @@ var _no_hulls: Array = []
 ## The [member inner] that [member _opens] was found for, and whether the batch may open this body's tick ([method native_batch_open]).
 var _open_for: GSFpsBody = null
 var _opens: bool = false
-var _near := GSFpsFlatBody.new()
-var _near_index := PackedInt32Array()
-
-## Per-tick candidate list (perf_caches): the hulls within [constant COARSE_REACH] of the first sweep of the tick, as indices into the gathered list in their order, and the region they were chosen for.
-## A sweep whose bounds lie inside the region can only touch hulls that intersect the region, so it tests those instead of every hull; one that leaves the region (a launch, a long probe) rebuilds around itself.
-## Same hulls, same order, same answers as testing all of them.
-var _coarse_region := AABB()
-var _coarse_valid: bool = false
-var _coarse: PackedInt32Array = PackedInt32Array()
-
-## How far around a sweep's bounds the per-tick candidate region reaches, in metres: a few ticks of any ordinary speed, so most of a tick's sweeps (slide legs, step probes, ground checks) fit in one region.
-const COARSE_REACH := 6.0
-
-
-func _init() -> void:
-	_near.floor_y = -INF
-
-
-## Below this many hulls a candidate list costs more than it saves.
-const COARSE_MIN := 6
+## GameSpice Sim's sweep over the hulls ([method sweep]).
+var _hull_sweep: RefCounted = GSNativeHooks.make(&"GSSimHullSweep", "players walk through each other")
 
 
 func _perf_caches_changed() -> void:
@@ -94,7 +76,6 @@ func begin_tick() -> void:
 	_in_tick = true
 	_gathered = false
 	_sent = false
-	_coarse_valid = false
 	if inner != null:
 		inner.begin_tick()
 
@@ -103,7 +84,6 @@ func end_tick() -> void:
 	_in_tick = false
 	_gathered = false
 	_sent = false
-	_coarse_valid = false
 	if inner != null:
 		inner.end_tick()
 
@@ -123,7 +103,6 @@ func _hull_list() -> Array:
 	_boxes = hulls_fn.call() if hulls_fn.is_valid() else []  # perf-lint: allow all injected hull source, once per tick (cached in _boxes)
 	_gathered = _in_tick
 	_sent = false
-	_coarse_valid = false
 	return _boxes
 
 
@@ -136,48 +115,12 @@ func sweep(from: Vector3, motion: Vector3, height: float, radius: float) -> Hit:
 	var boxes := _hull_list()
 	if boxes.is_empty():
 		return world
-
-	var half := Vector3(radius, height * 0.5, radius)
-	var lo := from - half
-	var hi := from + half
-	var end := from + motion
-	# A skin wider than the box test, so a hull the sweep only touches at its end still counts.
-	var swept := AABB(lo.min(end - half) - Vector3.ONE * 1e-3, Vector3.ZERO)
-	swept.end = hi.max(end + half) + Vector3.ONE * 1e-3
-
-	_near.boxes.clear()
-	_near_index.resize(0)
-	if perf_caches and _in_tick and boxes.size() > COARSE_MIN:
-		if not (_coarse_valid and _coarse_region.encloses(swept)):
-			_coarse_region = swept.grow(COARSE_REACH)
-			_coarse.resize(0)
-			for i in range(boxes.size()):
-				if (boxes[i] as AABB).intersects(_coarse_region):
-					_coarse.append(i)
-			_coarse_valid = true
-		for k in range(_coarse.size()):
-			var i := _coarse[k]
-			var box: AABB = boxes[i]
-			if box.intersects(swept):
-				_near.boxes.append(box)
-				_near_index.append(i)
-	else:
-		for i in range(boxes.size()):
-			var box: AABB = boxes[i]
-			if box.intersects(swept):
-				_near.boxes.append(box)
-				_near_index.append(i)
-	if _near.boxes.is_empty():
+	var hit := _hull_sweep.sweep(boxes, from, motion, height, radius, world.fraction if world.hit else INF)
+	if hit.is_empty():
 		return world
-
-	var other := _near.sweep(from, motion, height, radius)
-	if not other.hit or (world.hit and world.fraction <= other.fraction):
-		return world
-
 	hull_stops += 1
 	hull_blocks += 1
-	other.collider_id = HULL_ID_BASE + _near_index[other.collider_id - GSFpsFlatBody.box_id(0)]
-	return other
+	return _hit_of(hit)
 
 
 ## The inner body's native slide with this tick's hulls as boxes; the counters come back to this body's.
