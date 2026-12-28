@@ -36,6 +36,8 @@ var idle_sink_speed: float = 0.0
 ## velocity loses speed * friction * delta before it eases to the wish.
 var friction: float = 1.0
 
+var _native_volumes: RefCounted = GSNativeHooks.make(&"GSSimFpsVolumes", "no swimming")
+
 ## cvar name -> [member, description]; the values are the classic profile's own units.
 const CVARS := {
 	"sv_wateraccelerate": ["accelerate", "Water acceleration, per second toward the wish"],
@@ -70,10 +72,7 @@ func _uses_crouch() -> bool:
 
 ## The surface height of the volume containing [param point], or NAN if it is in none.
 func surface_at(point: Vector3) -> float:
-	for box in volumes:
-		if box.has_point(point):
-			return box.end.y
-	return NAN
+	return _native_volumes.surface_at(self, point)
 
 
 ## Whether a player whose feet are at [param feet] is in the water.
@@ -84,23 +83,14 @@ func is_in(feet: Vector3) -> bool:
 ## The game's once-a-tick call: puts a player whose waist is in the water into this mode.
 ## Leaving is part of the native swim. Noclip is left alone.
 func update(motor: GSFpsMotor, state: GSFpsState) -> void:
-	if mode_id < 0 or state.mode == mode_id or state.mode == GSFpsState.Mode.NOCLIP:
-		return
-	if is_in(state.position) and has_room_to_float(motor, state):
-		motor.set_mode(state, mode_id)
+	_native_volumes.swim(self, motor, state, GSFpsState.Mode.NOCLIP)
 
 
 ## Whether the water under [param state] is deep enough to float in: false when the bed
 ## is above where a floating swimmer's feet would hang ([member float_depth] under the
 ## surface). Water that shallow is waded; a swimmer held there is pressed into the bed.
 func has_room_to_float(motor: GSFpsMotor, state: GSFpsState) -> bool:
-	var surface := surface_at(state.position + Vector3.UP * waist)
-	if is_nan(surface):
-		return false
-	var drop := state.position.y - (surface - float_depth)
-	if drop <= 0.0:
-		return true
-	return not motor.probe(state, state.position, Vector3.DOWN * drop).hit
+	return _native_volumes.room(self, motor, state)
 
 
 ## The swim itself runs in GameSpice Sim, from the tail [method _native_tail] sends; without the library nobody swims.
