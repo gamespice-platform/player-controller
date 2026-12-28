@@ -226,10 +226,3 @@ func describe() -> Dictionary:
 # native-twin: GSSimFpsSettle.fill_hit
 static func _hit_of(a: PackedFloat64Array) -> Hit:
 	return _hits.fill_hit(Hit.new(), a) if _hits != null else Hit.new()
-	h.hit = true
-	h.fraction = a[0]
-	h.normal = Vector3(a[1], a[2], a[3])
-	h.point = Vector3(a[4], a[5], a[6])
-	h.depth = a[7]
-	h.collider_id = int(a[8]) | (int(a[9]) << 32)
-	return h
