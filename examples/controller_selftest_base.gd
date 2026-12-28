@@ -10,8 +10,6 @@ var _section_count := 0
 ## Files that query the physics space or move a body. With physics on its own thread these may only run inside the physics step, so a new one fails here until it is listed in docs/threading.md.
 const QUERY_FILES: Array[String] = [
 	"fp/motion/gs_fps_physics_body_native.gd",
-	"fp/nodes/gs_fps_wall_probe.gd",
-	"tp/nodes/gs_tps_controller.gd",
 ]
 const QUERY_NEEDLES: Array[String] = ["direct_space_state", "space.intersect_", "space.cast_motion(", "space.get_rest_info(", "body.move_and_slide("]
 const FRAME_ENTRY_NEEDLES: Array[String] = ["func _input(", "func _unhandled_input(", "call_deferred(", "await "]
