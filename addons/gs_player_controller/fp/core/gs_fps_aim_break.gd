@@ -15,6 +15,7 @@ var _hz: float = 9.0
 var _wobble_deg: float = 0.0
 var _shake_deg: float = 0.0
 var _phase: float = 0.0
+var _sim: Object = ClassDB.instantiate(&"GSSimHitFlinch") if ClassDB.class_exists(&"GSSimHitFlinch") else null
 
 
 ## Records a hit at [param now] (seconds). [param weapon_scale] is the held weapon's multiplier on the flinch (its profile).
@@ -44,21 +45,12 @@ func blocked(now: float) -> bool:
 
 ## Degrees to add to (yaw, pitch) at [param now]: the aim wobble, 0 once the flinch has run its time.
 func wobble(now: float) -> Vector2:
-	var k := _envelope(now) * _wobble_deg
-	if k <= 0.0:
-		return Vector2.ZERO
-	var t := now - _start
-	return Vector2(sin(TAU * _hz * t + _phase), cos(TAU * _hz * 1.31 * t + _phase)) * k
+	return _sim.call(&"wobble", self, now) if _sim != null else Vector2.ZERO
 
 
 ## The camera shake at [param now]: x is roll in degrees, yz a small offset in metres. Zero once the flinch is over.
 func shake(now: float) -> Vector3:
-	var k := _envelope(now) * _shake_deg
-	if k <= 0.0:
-		return Vector3.ZERO
-	var t := now - _start
-	var wave := sin(TAU * _hz * 1.7 * t + _phase)
-	return Vector3(wave * k, cos(TAU * _hz * 1.3 * t) * k * 0.004, wave * k * 0.004)
+	return _sim.call(&"shake", self, now) if _sim != null else Vector3.ZERO
 
 
 ## Whether any flinch is still running at [param now].
@@ -73,9 +65,5 @@ func clear() -> void:
 	_amp = 0.0
 
 
-# Quadratic fall-off: a hard start that settles, then exactly 0 at the end of the time.
 func _envelope(now: float) -> float:
-	if _amp <= 0.0 or _time <= 0.0:
-		return 0.0
-	var f := 1.0 - (now - _start) / _time
-	return _amp * f * f if f > 0.0 else 0.0
+	return float(_sim.call(&"envelope", self, now)) if _sim != null else 0.0
