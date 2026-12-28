@@ -56,7 +56,6 @@ func batch_steady(
 	if (
 		rev != batch_slot_tun_rev or rev != _fill_rev or scale != batch_slot_tun_scale
 		or _fill_clean.is_empty()
-		or _Statics.runs_after_wall_jump != 1 or not _Statics.native_tick or not _Statics.native_full
 	):
 		return false
 	var held := not _effects_clean or not state.modifiers.is_empty()
@@ -77,7 +76,7 @@ func batch_steady(
 	):
 		return false
 	var rest := _rest_valid and grounded
-	if rest and (not _rest_native or idle_fast_path and buttons == 0 and move == Vector2.ZERO):
+	if rest and not _rest_native:
 		return false
 	var at := row * meta_len
 	var bits := 4 | ROW_CROUCH | ROW_FILL | GSFpsHullBody.stand_bit

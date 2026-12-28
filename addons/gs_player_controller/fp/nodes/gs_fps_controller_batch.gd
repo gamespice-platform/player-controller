@@ -31,7 +31,7 @@ extends RefCounted
 ## are put in place by one native call (API 74, [member roster]). Any other controller, and every one while the phase timers
 ## run, has its own [method GSFpsController.begin_tick] and [method GSFpsController.end_tick] called as before.
 ##
-## No class_name: preload by path ([code]fp/nodes/gs_fps_controller_batch.gd[/code]); [code]examples/tick_events_parity[/code]
+## No class_name: preload by path ([code]fp/nodes/gs_fps_controller_batch.gd[/code]); [code]examples/roster_rows_parity[/code]
 ## holds it to the one-by-one course.
 
 ## What [member rows] holds for a row the game left out this tick (its [code]pre[/code] hook answered below zero).

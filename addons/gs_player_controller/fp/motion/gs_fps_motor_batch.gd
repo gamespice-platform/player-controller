@@ -3,7 +3,6 @@ extends RefCounted
 
 ## The columns layout by path, not by its global name, so a run whose class cache predates it still parses.
 const _Cols := preload("../core/gs_fps_state_columns.gd")
-const _Statics := preload("gs_fps_motor_statics.gd")
 ## Several players' motor ticks in runs of one native call (GameSpice Sim's [code]GSSimMotorBatch[/code]), for a server's players' loop.
 ## The game first [method add]s every player in roster order (each motor runs the part of its tick no other player can change), then in the same order [method finish]es one, does its own work for that player and goes on. A run is the consecutive rows GameSpice Sim can tick; it is ticked when its first row is finished, each row seeing the earlier ones where they came to rest, as the players' ticks one after another do. A player that ends its tick elsewhere (a teleport, a death) takes the rows after it back ([method moved_after]); they run again. The answers are [method GSFpsMotor.simulate]'s to the bit.
 
@@ -23,36 +22,36 @@ const COLS_EXTRA := 27
 
 ## Whether the rows go to GameSpice Sim as each state's columns ([code]GSSimMotorBatch.run_cols[/code]: no per-field copy in or
 ## out of a 55-value row) when the library has it; off fills the rows field by field as before. Same bits either way
-## (examples/motor_batch_parity.gd). On by default; a game's operator switch may turn it off. Read at [method start].
+##. On by default; a game's operator switch may turn it off. Read at [method start].
 static var native_cols: bool = true
 ## Whether, on [member native_cols], GameSpice Sim also keeps each motor's rest stamp and decides its reuse, and keeps
 ## each player's state columns in a row of its own across ticks ([code]GSSimMotorBatch.run_slots[/code], API 49): a
 ## state's columns are sent again only when a script write marked them ([member GSFpsState.batch_dirty]), and no
-## columns are copied in or out per tick but the answer. Same bits either way (examples/motor_batch_parity.gd). On by
+## columns are copied in or out per tick but the answer. Same bits either way. On by
 ## default. Read at [method start].
 static var native_state: bool = true
 ## Whether, on [member native_state], GameSpice Sim also says what each tick changed (mode, height, slide, wall run;
 ## [member GSFpsMotor.batch_events], API 47), so the controller's tick end compares only those. Same signals either way
-## (examples/motor_batch_parity.gd). On by default; the operator switch for it.
+##. On by default; the operator switch for it.
 static var native_events: bool = true
 ## Whether, on [member native_state], GameSpice Sim also runs each row's crouch at the row's turn
 ## ([member GSFpsMotor.batch_crouch], API 48) instead of the script at [method add]. Same bits either way
-## (examples/motor_batch_parity.gd). On by default; the operator switch for it.
+##. On by default; the operator switch for it.
 static var native_crouch: bool = true
 ## Whether, on [member native_state], GameSpice Sim also fills each row's height from its resident columns and answers
 ## the command's yaw ([member GSFpsMotor.batch_fill], API 62), so [method add] leaves both to it. Same bits either way
-## (examples/motor_batch_parity.gd). On by default; the operator switch for it.
+##. On by default; the operator switch for it.
 static var native_fill: bool = true
 ## Whether, on [member native_state], GameSpice Sim also hands each row's new state columns as a packed array of their
 ## own ([code]GSSimMotorBatch.run_slots_into[/code], API 63) that [method finish] takes as is, not cut out of the answer.
-## Same bits either way (examples/motor_batch_parity.gd). On by default; the operator switch. Read at [method start].
+## Same bits either way. On by default; the operator switch. Read at [method start].
 static var native_finish: bool = true
 ## Whether, with all of the above, a player whose resident row needs only this tick's command is prepared in one piece
 ## ([method GSFpsMotor.batch_steady]) instead of by [method GSFpsMotor.batch_prepare]'s steps. Same bits either way
-## (examples/motor_batch_parity.gd). On by default; the operator switch for it. Read at [method start].
+##. On by default; the operator switch for it. Read at [method start].
 static var steady_rows: bool = true
 ## Whether, on [member steady_rows], GameSpice Sim also opens and closes a steady row's body tick
-## ([method GSFpsBody.native_batch_open], API 75). Same bits either way (examples/motor_batch_parity.gd). On by default;
+## ([method GSFpsBody.native_batch_open], API 75). Same bits either way. On by default;
 ## the operator switch for it. Read at [method start].
 static var native_body: bool = true
 ## [member native_body] as the running loop found it: the library has [code]row_body[/code] and the loop tries steady rows.
@@ -289,8 +288,6 @@ func count_lanes(begun: int, bodies_opened: int, ran: int) -> void:
 ## How GameSpice Sim may start and end this loop's steady rows itself (the ROSTER_ bits), -1 when it may not (API 76).
 func roster_flags() -> int:
 	if not (_use_steady and _use_finish and _meta_len == 4):
-		return -1
-	if _Statics.runs_after_wall_jump != 1 or not (_Statics.native_tick and _Statics.native_full):
 		return -1
 	return (ROSTER_OPENS_BODIES if opens_bodies else 0) | (ROSTER_EVENTS if native_events else 0) \
 		| (ROSTER_BEFORE if _before_ok and GSFpsTickEvents.native_slots else 0)

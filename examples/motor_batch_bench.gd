@@ -184,9 +184,6 @@ func _run() -> void:
 		print("  gs-sim's motor batch is not loaded: skipped")
 		get_tree().quit(0)
 		return
-	GSFpsPhysicsBody.native_enabled = true
-	GSFpsMotor.native_tick = true
-	GSFpsMotor.native_full = true
 	GSFpsMotor.profile = false
 	GSFpsController.phase_timers = "--phases" in OS.get_cmdline_user_args()
 	await get_tree().physics_frame

@@ -9,7 +9,7 @@
 /addons/gs_profile
 /addons/gs_net
 /addons/gs_player
-# gs-sim, the optional native library (examples/motor_native_parity); its CI job builds it.
+# gs-sim, the native library; the CI job builds it.
 /addons/gs_sim
 
 # Exports

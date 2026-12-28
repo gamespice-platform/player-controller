@@ -4,7 +4,7 @@ extends "res://examples/surf_physics_selftest_base.gd"
 ## surf_selftest runs against [GSFpsFlatBody] and all its checks passed while a player on a real map sank through the ramp: a swept query against Godot's physics server does not see a collider the capsule already touches. A suite that substitutes the component under suspicion cannot see a bug in it.
 ## So this builds real [StaticBody3D] geometry and runs the same motor against [GSFpsPhysicsBody]. Penetration is the measurement, not speed: a sinking player has plausible speed, position and [member GSFpsMotor.stuck_ticks], and only a geometric test of the capsule against the face shows it.
 
-const CHECKS := 52
+const CHECKS := 49
 
 ## Sections entered against sections that ran to their last line, and against this: a
 ## runtime error aborts a section silently. CHECKS is the other half (docs/testing.md).
@@ -340,33 +340,26 @@ func _test_a_reversed_rest_normal_is_turned_round() -> void:
 
 	var body := GSFpsPhysicsBody.for_node(self)
 	var support := GSFpsBody.capsule_support(normal, _t.stand_height, _t.radius)
-	var raw_reversed := 0
 	var reported_reversed := 0
 	var worst := 0.0
 	for centre in _resting_on_slab(normal, support):
-		var raw := body._raw_rest_contact(centre, _t.stand_height, _t.radius)
-		if raw.hit and raw.normal.dot(normal) < 0.0:
-			raw_reversed += 1
 		var rest := body.rest_contact(centre, _t.stand_height, _t.radius)
 		if rest.hit and rest.normal.dot(normal) < 0.0:
 			reported_reversed += 1
 			worst = maxf(worst, rest.depth)
 
-	# The guard on the guard: if the engine stops doing it, this section proves nothing.
-	_check(raw_reversed > 0, "the engine still reverses some resting normals on this slab",
-		"%d" % raw_reversed)
 	_check(reported_reversed == 0, "rest_contact reports none of them reversed",
 		"%d reversed, deepest %.3f m" % [reported_reversed, worst])
 
 	# The motor's view: a capsule resting on the face is never moved INTO it. Before the
-	# fix _depenetrate pushed these a full step through the slab.
+	# fix the depenetration pushed these a full step through the slab.
 	var motor := GSFpsMotor.new(_t, body)
 	var deepest := -INF
 	for centre in _resting_on_slab(normal, support):
 		var s := GSFpsState.new()
 		s.position = centre - Vector3.UP * (_t.stand_height * 0.5)
 		s.mode = GSFpsState.Mode.AIR
-		motor._depenetrate(s, _t.stand_height)
+		motor.simulate(s, GSFpsCommand.new(), 1.0 / 128.0)
 		deepest = maxf(deepest, _penetration(s.position, normal))
 	_check(deepest < 0.001, "depenetration never pushes a resting capsule into the face",
 		"%.3f m past it" % deepest)
@@ -423,18 +416,6 @@ func _test_a_body_falls_out_of_an_acute_corner() -> void:
 		"and stands there, and says how it got out",
 		"mode %d, %d split legs, %d crease legs" % [s.mode, motor.split_leg_ticks, motor.crease_leg_ticks])
 
-	# The second wedge the school's doors found: three planes at once, where the classic slide stops dead (a room's corner under a window: side wall, an upright edge and a downward-leaning edge, pushed into the corner under gravity).
-	# Straight down leaves all three, so the answer must not be zero.
-	var corner: Array[Vector3] = [Vector3(-1.0, 0.0, 0.0), Vector3(0.0, -0.140875, -0.990027).normalized(),
-		Vector3(0.142474, 0.0, -0.989798).normalized()]
-	var out := motor._resolve_planes(corner, Vector3(0.013258, -0.004883, 0.013258))
-	var leaves_all := out.length() > 1e-4
-	for plane in corner:
-		leaves_all = leaves_all and out.dot(plane) >= -1e-5
-	_check(leaves_all and out.y < 0.0, "three planes with a way down between them give the way down", "%v" % out)
-	var pocket: Array[Vector3] = [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
-	_check(motor._resolve_planes(pocket, Vector3(-1.0, -1.0, -1.0)).is_zero_approx(),
-		"and a real pocket, with none, still stops")
 	_done()
 
 

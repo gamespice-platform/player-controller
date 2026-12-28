@@ -4,10 +4,8 @@ extends RefCounted
 ## One tick's motor edges for every player as one packed table, instead of each [GSFpsController] diffing and emitting its
 ## own. A game hands the controllers one table ([member GSFpsController.event_rows]); each [method GSFpsController.end_tick]
 ## records an input row of what it compared ([method record]); after the tick the game calls [method derive] once and
-## [method GSFpsController.dispatch_events] walks each player's events. With gs-sim's [code]GSSimTickEvents[/code]
-## ([code]GSSim.has(&"events")[/code]) and [member native_enabled] the rows become events in one native call; otherwise
-## in script, to the bit the same ([code]examples/tick_events_parity[/code]). The derive is gs-sim's
-## [code]gs-sim-events[/code] crate: a change here must be made there too.
+## [method GSFpsController.dispatch_events] walks each player's events. gs-sim's [code]GSSimTickEvents[/code]
+## ([code]gs-sim-events[/code] crate) turns the rows into events in one call; without the library there are none.
 
 ## Input row: 18 floats a player.
 const IN := 18
@@ -60,11 +58,9 @@ enum Kind {
 
 const NATIVE_CLASS := &"GSSimTickEvents"
 
-## Derive natively when the library has the events module (a game's cvar).
-static var native_enabled := true
 ## Whether, on a native table that has gs-sim's [code]derive_slots[/code] ([code]GSSimServerTick[/code], API 55), a
 ## controller whose motor the batch ran records only a marker row ([method record_slot]) and the native derive reads the
-## before and after from the motor's resident row. Same events to the bit (examples/tick_events_parity.gd). On by
+## before and after from the motor's resident row. On by
 ## default; a game's operator switch may turn it off.
 static var native_slots := true
 
@@ -132,10 +128,10 @@ func record(entity: int, flags: int, step_height: float,
 	row_count += 1
 
 
-## Whether a controller may [method record_slot] instead of [method record]: [member native_slots] and
-## [member native_enabled] on, and the native table reads the motor's resident rows.
+## Whether a controller may [method record_slot] instead of [method record]: [member native_slots]
+## on, and the native table reads the motor's resident rows.
 func slots_ready() -> bool:
-	return _slots_ok and native_slots and native_enabled
+	return _slots_ok and native_slots
 
 
 ## [method record] for a controller whose tick the motor batch ran natively at resident row [param slot]
@@ -174,86 +170,17 @@ func skip(cursor: int, entity: int) -> int:
 	return cursor
 
 
-## The rows' events into [member ints] and [member floats], in row order; answers [member count]. Marker rows
-## ([method record_slot]) always derive natively.
-func derive(native: bool = native_enabled) -> int:
-	if slot_rows > 0 and _slots_ok:
-		count = int(_native.call(&"derive_slots", rows, row_count))
-		ints = _native.call(&"ints")
-		floats = _native.call(&"floats")
-		native_runs += 1
-		return count
-	if native and _native_ready():
-		count = int(_native.call(&"derive", rows, row_count))
-		ints = _native.call(&"ints")
-		floats = _native.call(&"floats")
-		native_runs += 1
-		return count
-	return derive_script()
-
-
-## [method derive] in script, whatever the switch says (never with marker rows: those derive natively).
-func derive_script() -> int:
+## The rows' events into [member ints] and [member floats], in row order; answers [member count]. None without the
+## library.
+func derive() -> int:
 	count = 0
-	if slot_rows > 0:
-		push_error("GSFpsTickEvents.derive_script: %d marker rows need the native table" % slot_rows)
-	var need := row_count * MAX_PER_ROW
-	if ints.size() < need * INTS:
-		ints.resize(need * INTS)
-		floats.resize(need * FLOATS)
-	for r in range(row_count):
-		if slot_rows > 0 and rows[r * IN + IN_B_MODE] < 0.0:
-			continue
-		_derive_row(r * IN)
+	if not _native_ready():
+		return 0
+	count = int(_native.call(&"derive_slots" if slot_rows > 0 and _slots_ok else &"derive", rows, row_count))
+	ints = _native.call(&"ints")
+	floats = _native.call(&"floats")
+	native_runs += 1
 	return count
-
-
-func _derive_row(o: int) -> void:
-	var e := int(rows[o + IN_ENTITY])
-	var before := int(rows[o + IN_B_MODE])
-	var after := int(rows[o + IN_A_MODE])
-	if before != after:
-		_push(e, Kind.MODE_CHANGED, before, after, 0.0)
-		if after == MODE_GROUND and before == MODE_AIR:
-			_push(e, Kind.LANDED, 0, 0, absf(rows[o + IN_B_VY]))
-		elif after == MODE_AIR and before == MODE_GROUND and rows[o + IN_A_VY] > 0.0:
-			_push(e, Kind.JUMPED, 0, 0, 0.0)
-	if after == MODE_GROUND:
-		var gained := rows[o + IN_A_Y] - rows[o + IN_B_Y]
-		if gained > 0.001 and gained <= rows[o + IN_STEP_HEIGHT] + 0.01:
-			_push(e, Kind.STEPPED_UP, 0, 0, gained)
-	var bb := int(rows[o + IN_B_BITS])
-	var ab := int(rows[o + IN_A_BITS])
-	_edge(e, Kind.CROUCH_CHANGED, bb, ab, BIT_CROUCHED)
-	if int(rows[o + IN_FLAGS]) & FLAG_REPLAYING != 0:
-		return
-	_edge(e, Kind.SLIDE_CHANGED, bb, ab, BIT_SLIDING)
-	if rows[o + IN_A_LAUNCHES] != rows[o + IN_B_LAUNCHES]:
-		_push(e, Kind.LAUNCHED, 0, 0, 0.0)
-	if rows[o + IN_A_DASHES] != rows[o + IN_B_DASHES]:
-		_push(e, Kind.DASHED, 0, 0, 0.0)
-	if rows[o + IN_A_WALL_JUMPS] != rows[o + IN_B_WALL_JUMPS]:
-		_push(e, Kind.WALL_JUMPED, 0, 0, 0.0)
-	_edge(e, Kind.WALL_RUN_CHANGED, bb, ab, BIT_WALL_RUNNING)
-	if rows[o + IN_VIEW_TURN] != 0.0:
-		_push(e, Kind.VIEW_TURNED, 0, 0, rows[o + IN_VIEW_TURN])
-
-
-func _edge(e: int, kind: int, before: int, after: int, bit: int) -> void:
-	if (before ^ after) & bit != 0:
-		_push(e, kind, 1 if after & bit != 0 else 0, 0, 0.0)
-
-
-func _push(e: int, kind: int, i0: int, i1: int, f0: float) -> void:
-	var i := count * INTS
-	ints[i] = e
-	ints[i + 1] = kind
-	ints[i + 2] = i0
-	ints[i + 3] = i1
-	var f := count * FLOATS
-	floats[f] = f0
-	floats[f + 1] = 0.0
-	count += 1
 
 
 ## Derives on [param native] instead of a `GSSimTickEvents` of its own: any object with gs-sim's `layout`, `derive`,
@@ -279,7 +206,7 @@ func use_native(native: Object) -> bool:
 	return true
 
 
-## The object deriving natively (null: none yet, or script).
+## The object deriving (null: none yet).
 func native_table() -> Object:
 	return _native
 
@@ -296,7 +223,7 @@ func _native_ready() -> bool:
 		return false
 	var layout: PackedInt32Array = o.call(&"layout")
 	if layout != PackedInt32Array([IN, INTS, FLOATS, Kind.COUNT]):
-		push_warning("GSFpsTickEvents: gs-sim's event layout %s is not this one; deriving in script" % layout)
+		push_warning("GSFpsTickEvents: gs-sim's event layout %s is not this one; no events" % layout)
 		return false
 	_native = o
 	return true

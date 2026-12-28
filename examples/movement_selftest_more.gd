@@ -166,127 +166,46 @@ func _build_parity_world() -> Array:
 	return [world, pad_shape, platform]
 
 
-## The idle fast path against the full path, tick for tick, over a script that idles, walks, stops, jumps, rides a moving platform and loses its floor.
-func _test_idle_parity() -> void:
-	_section("idle fast path parity")
-
-	var parts := _build_parity_world()
-	var world: Node3D = parts[0]
-	var pad_shape: CollisionShape3D = parts[1]
-	var platform: AnimatableBody3D = parts[2]
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-
-	var t := _tunables()
-	var fast_body := GSFpsPhysicsBody.new()
-	var full_body := GSFpsPhysicsBody.new()
-	if not (fast_body.bind(world).ok and full_body.bind(world).ok):
-		_check(false, "both physics bodies bind to the parity world")
-		world.queue_free()
-		return
-	var fast := GSFpsMotor.new(t, fast_body)
-	var full := GSFpsMotor.new(t, full_body)
-	fast.idle_fast_path = true
-	full.idle_fast_path = false
-	full.reuse_settled_ground = false
-	var fs := GSFpsState.new()
-	var rs := GSFpsState.new()
-	fs.mode = GSFpsState.Mode.GROUND
-	rs.mode = GSFpsState.Mode.GROUND
-
-	var diverged := {}
-	var ticks := 0
-	for tick in range(900):
-		var phase := "idle"
-		var cmd := GSFpsCommand.new()
-		if tick >= 120 and tick < 200:
-			phase = "walk"
-			cmd = _command(1.0)
-		elif tick >= 200 and tick < 380:
-			phase = "stop"
-		elif tick >= 380 and tick < 440:
-			phase = "jump"
-			if tick == 380:
-				cmd.set_button(GSFpsCommand.BUTTON_JUMP, true)
-		elif tick >= 440 and tick < 740:
-			phase = "platform"
-			if tick == 440:
-				for st in [fs, rs]:
-					st.position = Vector3(20.0, 0.0, 0.0)
-					st.velocity = Vector3.ZERO
-					st.mode = GSFpsState.Mode.GROUND
-			if tick < 640:
-				platform.position.x += 0.01
-			await get_tree().physics_frame
-		elif tick >= 740:
-			phase = "floor"
-			if tick == 740:
-				for st in [fs, rs]:
-					st.position = Vector3.ZERO
-					st.velocity = Vector3.ZERO
-					st.mode = GSFpsState.Mode.GROUND
-			if tick == 840:
-				pad_shape.disabled = true
-				await get_tree().physics_frame
-				await get_tree().physics_frame
-		fast.simulate(fs, cmd, STEP)
-		full.simulate(rs, cmd, STEP)
-		ticks += 1
-		if not fs.equals(rs, 0.0001) and not diverged.has(phase):
-			diverged[phase] = "tick %d: fast %s %s, full %s %s" % [tick, fs.position, fs.velocity, rs.position, rs.velocity]
-
-	_check(ticks == 900, "all 900 parity ticks ran", "%d" % ticks)
-	for phase in ["idle", "walk", "stop", "jump", "platform", "floor"]:
-		_check(not diverged.has(phase), "the fast and full paths agree through the %s phase" % phase, str(diverged.get(phase, "")))
-	_check(fast.idle_ticks > 100, "the fast path was taken while idle", "%d ticks" % fast.idle_ticks)
-	_check(full.idle_ticks == 0, "the reference never takes the fast path", "%d ticks" % full.idle_ticks)
-	_check(fs.position.y < -2.0 and rs.position.y < -2.0, "a floor removed under an idle body wakes it and it falls", "%.2f and %.2f" % [fs.position.y, rs.position.y])
-	world.queue_free()
-	_done()
-
-
-## A settled player must notice a floor that goes away: the ground-reuse stamp and the idle fast path both skip ground
-## queries, so each way of losing the floor is run with both, for a body that stood still and one that just stopped walking.
+## A settled player must notice a floor that goes away: the ground-reuse stamp skips ground queries, so
+## each way of losing the floor is run for a body that stood still and one that just stopped walking.
 func _test_settled_floor_removed() -> void:
 	_section("settled floor removed")
 	for removal in ["shape disabled", "layer cleared", "body freed"]:
 		for walked in [false, true]:
-			for idle_fast in [false, true]:
-				var parts := _build_parity_world()
-				var world: Node3D = parts[0]
-				var pad_shape: CollisionShape3D = parts[1]
-				var body := GSFpsPhysicsBody.new()
-				if not body.bind(world).ok:
-					_check(false, "the body binds")
-					world.queue_free()
-					continue
-				await get_tree().physics_frame
-				await get_tree().physics_frame
-				var motor := GSFpsMotor.new(_tunables(), body)
-				motor.idle_fast_path = idle_fast
-				var st := GSFpsState.new()
-				st.mode = GSFpsState.Mode.GROUND
-				for i in range(120):
-					motor.simulate(st, _command(1.0 if walked and i < 30 else 0.0), STEP)
-				var label := "%s, %s, idle fast path %s" % [removal, "stopped walking" if walked else "standing", idle_fast]
-				_check(st.mode == GSFpsState.Mode.GROUND, "%s: settled before the floor goes" % label)
-				var pad: Node = pad_shape.get_parent()
-				match removal:
-					"shape disabled":
-						pad_shape.disabled = true
-					"layer cleared":
-						(pad as CollisionObject3D).collision_layer = 0
-					"body freed":
-						pad.free()
-				await get_tree().physics_frame
-				await get_tree().physics_frame
-				var left_at := -1
-				for i in range(60):
-					motor.simulate(st, _command(), STEP)
-					if left_at < 0 and st.mode != GSFpsState.Mode.GROUND:
-						left_at = i
-				_check(left_at >= 0 and left_at <= 2, "%s: leaves the ground within 3 ticks of the floor going" % label, "tick %d, y %.2f" % [left_at, st.position.y])
+			var parts := _build_parity_world()
+			var world: Node3D = parts[0]
+			var pad_shape: CollisionShape3D = parts[1]
+			var body := GSFpsPhysicsBody.new()
+			if not body.bind(world).ok:
+				_check(false, "the body binds")
 				world.queue_free()
+				continue
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			var motor := GSFpsMotor.new(_tunables(), body)
+			var st := GSFpsState.new()
+			st.mode = GSFpsState.Mode.GROUND
+			for i in range(120):
+				motor.simulate(st, _command(1.0 if walked and i < 30 else 0.0), STEP)
+			var label := "%s, %s" % [removal, "stopped walking" if walked else "standing"]
+			_check(st.mode == GSFpsState.Mode.GROUND, "%s: settled before the floor goes" % label)
+			var pad: Node = pad_shape.get_parent()
+			match removal:
+				"shape disabled":
+					pad_shape.disabled = true
+				"layer cleared":
+					(pad as CollisionObject3D).collision_layer = 0
+				"body freed":
+					pad.free()
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			var left_at := -1
+			for i in range(60):
+				motor.simulate(st, _command(), STEP)
+				if left_at < 0 and st.mode != GSFpsState.Mode.GROUND:
+					left_at = i
+			_check(left_at >= 0 and left_at <= 2, "%s: leaves the ground within 3 ticks of the floor going" % label, "tick %d, y %.2f" % [left_at, st.position.y])
+			world.queue_free()
 	_done()
 
 

@@ -204,7 +204,6 @@ addons/gs_player_controller/fp/motion/gs_fps_motor_native.gd::_fill_full_in::hot
 addons/gs_player_controller/fp/motion/gs_fps_motor_native.gd::_fill_values_into::hot_gdscript	8
 addons/gs_player_controller/fp/motion/gs_fps_motor_native.gd::_ground_node::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_motor_native.gd::_native_custom_tun::hot_gdscript	12
-addons/gs_player_controller/fp/motion/gs_fps_motor_native.gd::_native_edge_friction::hot_gdscript	5
 addons/gs_player_controller/fp/motion/gs_fps_motor_native.gd::_native_full_apply::hot_gdscript	7
 addons/gs_player_controller/fp/motion/gs_fps_motor_native.gd::_native_full_counters::hot_gdscript	6
 addons/gs_player_controller/fp/motion/gs_fps_motor_native.gd::_native_full_settle::hot_gdscript	7
@@ -237,10 +236,8 @@ addons/gs_player_controller/fp/motion/gs_fps_motor_walls.gd::_below_cap_sweep::h
 addons/gs_player_controller/fp/motion/gs_fps_motor_walls.gd::_capsule_centre::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_motor_walls.gd::_end_wall_run::hot_gdscript	3
 addons/gs_player_controller/fp/motion/gs_fps_motor_walls.gd::_height::hot_gdscript	1
-addons/gs_player_controller/fp/motion/gs_fps_motor_walls.gd::_may_run_after_wall_jump::hot_gdscript	5
 addons/gs_player_controller/fp/motion/gs_fps_motor_walls.gd::_set_crouch::hot_gdscript	2
 addons/gs_player_controller/fp/motion/gs_fps_motor_walls.gd::_view_basis::hot_gdscript	9
-addons/gs_player_controller/fp/motion/gs_fps_motor_walls.gd::_wall_jump_run_in_script::hot_gdscript	7
 addons/gs_player_controller/fp/motion/gs_fps_motor_walls.gd::forward_for::hot_gdscript	2
 addons/gs_player_controller/fp/motion/gs_fps_motor_walls.gd::wall_heading_of::hot_gdscript	2
 addons/gs_player_controller/fp/motion/gs_fps_move_mode.gd::_name::hot_gdscript	1

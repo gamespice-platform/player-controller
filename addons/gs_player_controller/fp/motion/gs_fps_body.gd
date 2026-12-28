@@ -52,7 +52,7 @@ func sweep(
 
 
 ## The motor's whole collide-and-slide in one native call, when this body can run one (see [GSFpsPhysicsBody]):
-## [code]GSSimFpsBody.move_slide[/code]'s answer, or empty to run it in script. [param hulls] are extra solid boxes when [param has_hulls].
+## [code]GSSimFpsBody.move_slide[/code]'s answer, or empty when the body cannot. [param hulls] are extra solid boxes when [param has_hulls].
 func native_slide(
 	_from: Vector3, _velocity: Vector3, _motion: Vector3, _height: float,
 	_mode: int, _flag: bool, _tun: PackedFloat64Array, _has_hulls: bool = false, _hulls: Array = []
@@ -69,7 +69,7 @@ func native_slide_world(
 	return PackedFloat64Array()
 
 
-## Half of a motor tick in one native call (see [member GSFpsMotor.native_tick]): [param phase] 0 is [code]GSSimFpsBody.motor_pre[/code], 1 [code]motor_post[/code], 2 the whole tick [code]motor_tick[/code]; their answer, or empty to run it in script. [param hulls_mode] 0 none, 1 [param hulls] as boxes, 2 the boxes the last call this tick sent, 3 the ones GameSpice Sim's hull world gathers ([method set_hull_world]; empty when it has no answer).
+## Half of a motor tick in one native call: [param phase] 0 is [code]GSSimFpsBody.motor_pre[/code], 1 [code]motor_post[/code], 2 the whole tick [code]motor_tick[/code]; their answer, or empty to run it in script. [param hulls_mode] 0 none, 1 [param hulls] as boxes, 2 the boxes the last call this tick sent, 3 the ones GameSpice Sim's hull world gathers ([method set_hull_world]; empty when it has no answer).
 func native_tick(
 	_phase: int, _state: PackedFloat64Array, _tun: PackedFloat64Array, _hulls_mode: int = 0, _hulls: Array = []
 ) -> PackedFloat64Array:
@@ -77,7 +77,7 @@ func native_tick(
 
 
 ## This body's native body for a tick in GameSpice Sim's batch ([GSFpsMotorBatch]), with its hulls mode and masks written at [param at]
-## in [param meta]; null when the tick must run through [method native_tick] or in script. [param hulls_mode] is a wrapper's ask.
+## in [param meta]; null when the tick must run through [method native_tick]. [param hulls_mode] is a wrapper's ask.
 func native_batch(_meta: PackedInt64Array, _at: int, _hulls_mode: int = 0) -> Object:
 	return null
 

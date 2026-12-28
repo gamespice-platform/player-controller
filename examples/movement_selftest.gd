@@ -6,11 +6,11 @@ extends "res://examples/movement_selftest_net.gd"
 ##
 ## Most tests run on [GSFpsFlatBody] so a failure has one possible cause, the [GSFpsMotor]; [method _test_physics_body] covers the real implementation.
 
-const CHECKS := 556
+const CHECKS := 539
 
 ## Sections entered against sections that ran to their last line, and against this: a
 ## runtime error aborts a section silently. CHECKS is the other half (docs/testing.md).
-const SECTIONS := 68
+const SECTIONS := 67
 
 
 func _ready() -> void:
@@ -94,7 +94,6 @@ func _run_physics() -> void:
 	await _test_hull_rewind()
 	await _test_hull_view()
 	_test_hull_stand()
-	await _test_idle_parity()
 	await _test_settled_floor_removed()
 
 
@@ -679,7 +678,7 @@ func _belt_against_wall(t: GSFpsTunables, set: GSFpsSurfaceSet) -> void:
 		"wall %.2f, free %.2f m/s" % [absf(s.velocity.z), absf(f.velocity.z)])
 
 
-## The wall-creep cap rises by the horizontal push only: a vertical push must not raise it.
+## A push moves a walker by its horizontal part only: a vertical push must not make him faster.
 func _push_cap_horizontal_only(t: GSFpsTunables) -> void:
 	var caps := {}
 	for push in [Vector3.ZERO, Vector3(0.0, 8.0, 0.0), Vector3(0.0, 0.0, -80.0)]:
@@ -691,14 +690,15 @@ func _push_cap_horizontal_only(t: GSFpsTunables) -> void:
 		motor.surfaces = set
 		motor.surface_resolver = func(_id: int) -> StringName: return &"cap_probe"
 		var s := _standing(motor)
-		motor.simulate(s, _command(1.0, 0.0, 0.0), STEP)
-		caps[push] = motor._ground_cap
-	_check(caps[Vector3.ZERO] > 0.0, "the probe walker has a ground cap", "%.3f" % caps[Vector3.ZERO])
+		for _i in range(60):
+			motor.simulate(s, _command(1.0, 0.0, 0.0), STEP)
+		caps[push] = Vector2(s.velocity.x, s.velocity.z).length()
+	_check(caps[Vector3.ZERO] > 0.0, "the probe walker moves", "%.3f" % caps[Vector3.ZERO])
 	_check(is_equal_approx(caps[Vector3(0.0, 8.0, 0.0)], caps[Vector3.ZERO]),
-		"a purely vertical push leaves the ground cap unchanged",
+		"a purely vertical push leaves the ground speed unchanged",
 		"%.3f vs %.3f" % [caps[Vector3(0.0, 8.0, 0.0)], caps[Vector3.ZERO]])
 	_check(caps[Vector3(0.0, 0.0, -80.0)] > caps[Vector3.ZERO] + 0.01,
-		"a horizontal push still raises it", "%.3f" % caps[Vector3(0.0, 0.0, -80.0)])
+		"a horizontal push along the walk still raises it", "%.3f" % caps[Vector3(0.0, 0.0, -80.0)])
 
 
 ## Surfaces read off GameSpice Physics, duck-typed: the fields GSPhysicsSurface has.

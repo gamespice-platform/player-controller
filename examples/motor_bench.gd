@@ -167,7 +167,6 @@ func _variant(full: bool, idle_fraction: float, legacy: bool, motor_only: bool, 
 			c.setup()
 		c.teleport(Vector3(-40.0 + float(i % 8) * 10.0, 0.05, -30.0 + float(i / 8) * 10.0))
 		c.motor.perf_caches = not legacy
-	GSFpsPhysicsBody.profile = false
 	var spent := 0
 	var digest := 0
 	for tick in range(_ticks):
@@ -210,8 +209,6 @@ func _phases(full: bool, idle_fraction: float, flat: bool = false) -> void:
 		if not ctrls[i]._started:
 			ctrls[i].setup()
 		ctrls[i].teleport(Vector3(-40.0 + float(i % 8) * 10.0, 0.05, -30.0 + float(i / 8) * 10.0))
-	GSFpsPhysicsBody.profile = true
-	GSFpsPhysicsBody.prof.fill(0)
 	GSFpsMotor.profile = true
 	GSFpsMotor.phase_us.fill(0)
 	GSFpsController.phase_us.fill(0)
@@ -219,13 +216,9 @@ func _phases(full: bool, idle_fraction: float, flat: bool = false) -> void:
 		for i in range(_n):
 			ctrls[i].apply_command(command_for(tick, i, float(i) < float(_n) * idle_fraction))
 			ctrls[i].simulate_tick(tick, STEP)
-	var p := GSFpsPhysicsBody.prof
 	var ph := ""
 	for k in range(9):
 		ph += " %s %.1f" % [GSFpsMotor.PHASES[k], float(GSFpsMotor.phase_us[k]) / float(_n * _ticks)]
-	print("   engine calls/tick cast %.2f rest %.2f ray %.2f; engine us/tick cast %.1f rest %.1f ray %.1f" % [
-		float(p[0]) / (_n * _ticks), float(p[2]) / (_n * _ticks), float(p[6]) / (_n * _ticks),
-		float(p[1]) / (_n * _ticks), float(p[3]) / (_n * _ticks), float(p[7]) / (_n * _ticks)])
 	print("   motor phases us/tick:" + ph)
 	var cp := ""
 	var names := ["pre", "pre-motor", "motor", "publish", "report", "stats+post", "signal", "(global_position set)"]
@@ -233,7 +226,6 @@ func _phases(full: bool, idle_fraction: float, flat: bool = false) -> void:
 		cp += " %s %.1f" % [names[k], float(GSFpsController.phase_us[k]) / float(_n * _ticks)]
 	print("   controller phases us/tick:" + cp)
 	GSFpsMotor.profile = false
-	GSFpsPhysicsBody.profile = false
 	root.queue_free()
 	await get_tree().physics_frame
 	await get_tree().physics_frame

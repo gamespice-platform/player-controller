@@ -49,27 +49,6 @@ func _end_wall_run(state: GSFpsState) -> void:
 	state.wall_run_cooldown_left = tunables.wall_run_cooldown
 
 
-## Whether this tick must run in script rather than in GameSpice Sim's whole tick because of [method _may_run_after_wall_jump]: never with a library that slows such a run itself.
-func _wall_jump_run_in_script(state: GSFpsState) -> bool:
-	if _Statics.runs_after_wall_jump < 0:
-		_Statics.runs_after_wall_jump = 1 if (
-			ClassDB.class_exists(&"GSSimFpsBody") and ClassDB.class_has_method(&"GSSimFpsBody", &"runs_after_wall_jump")
-		) else 0
-		if _Statics.runs_after_wall_jump == 0 and ClassDB.class_exists(&"GSSimFpsBody"):
-			# Said once, loudly: every air tick after a wall jump then leaves GameSpice Sim's batch for the script tail, about a third of a 32-bot server's motor time on GameSpice Sim v0.2.7.
-			GSLog.warn(CHANNEL, "gs-sim has no GSSimFpsBody.runs_after_wall_jump (older than v0.2.8): ticks after a wall jump run in script; update gs-sim")
-	return _Statics.runs_after_wall_jump == 0 and _may_run_after_wall_jump(state)
-
-
-## Whether a run may start this tick from a wall jump earlier in this air, which an older GameSpice Sim's whole tick does not know to slow: such a tick runs in script (see [method _wall_jump_run_in_script]).
-func _may_run_after_wall_jump(state: GSFpsState) -> bool:
-	return (
-		tunables.wall_run_enabled and (tunables.wall_run_auto or tunables.wall_run_on_jump)
-		and state.mode == GSFpsState.Mode.AIR and state.wall_jumps_in_air > 0
-		and not state.is_wall_running() and not state.wall_run_spent
-	)
-
-
 ## A sweep that always leaves [member GSFpsTunables.skin_width] between the player and whatever it hit.
 ## [method PhysicsDirectSpaceState3D.cast_motion] reports no collision when a move ends exactly touching, so a player resting at precisely the floor height is never grounded again and sinks at a constant rate (within seconds at 60 Hz).
 ## Every query therefore sweeps skin_width further and gives it back; the returned fraction is rescaled to the asked motion, so call sites read as if none of this happened.

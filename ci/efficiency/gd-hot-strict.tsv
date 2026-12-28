@@ -7,12 +7,8 @@ addons/gs_player_controller/fp/core/gs_fps_lift_cycle.gd::fraction::unported_gds
 addons/gs_player_controller/fp/core/gs_fps_lift_cycle.gd::period::unported_gdscript	1
 addons/gs_player_controller/fp/core/gs_fps_style.gd::apply_key_preset::unported_gdscript	27
 addons/gs_player_controller/fp/core/gs_fps_style.gd::filter_command::unported_gdscript	15
-addons/gs_player_controller/fp/core/gs_fps_tick_events.gd::_derive_row::unported_gdscript	28
-addons/gs_player_controller/fp/core/gs_fps_tick_events.gd::_edge::unported_gdscript	2
 addons/gs_player_controller/fp/core/gs_fps_tick_events.gd::_native_ready::unported_gdscript	14
-addons/gs_player_controller/fp/core/gs_fps_tick_events.gd::_push::unported_gdscript	9
 addons/gs_player_controller/fp/core/gs_fps_tick_events.gd::derive::unported_gdscript	13
-addons/gs_player_controller/fp/core/gs_fps_tick_events.gd::derive_script::unported_gdscript	12
 addons/gs_player_controller/fp/core/gs_fps_tick_events.gd::entity_at::unported_gdscript	1
 addons/gs_player_controller/fp/core/gs_fps_tick_events.gd::mark_side::unported_gdscript	1
 addons/gs_player_controller/fp/core/gs_fps_tick_events.gd::native_table::unported_gdscript	1

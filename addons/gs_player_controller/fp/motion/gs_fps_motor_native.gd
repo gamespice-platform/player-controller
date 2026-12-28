@@ -8,7 +8,7 @@ const _Cols := preload("../core/gs_fps_state_columns.gd")
 ## between that and gs_fps_motor_slide.gd, and nothing outside the motor names this script.
 
 
-## [member native_tick]'s tunables for this tick, or empty when this tick may not run natively. Edge friction runs
+## The native tick's tunables for this tick, or empty when this tick may not run natively. Edge friction runs
 ## natively with a library that has it ([code]GSSimFpsBody.has_edge_friction[/code]), in the whole tick and in the
 ## halves, whose end reads it from the full array's tail ([method _native_tick_post]); without it such a motor ticks in
 ## script.
@@ -21,8 +21,6 @@ func _native_tick_tun(state: GSFpsState) -> PackedFloat64Array:
 
 ## [method _native_tick_tun] whatever the mode: empty where the motor may not tick natively at all.
 func _native_tun_now() -> PackedFloat64Array:
-	if (tunables.edge_friction > 1.0 and not _native_edge_friction()):
-		return PackedFloat64Array()
 	if tunables != _tun_for or tunables.revision != _tun_rev or max_speed_scale != _tun_scale:
 		_tun_cache = _build_tick_tun()
 		_tun_full_cache = PackedFloat64Array()
@@ -43,14 +41,6 @@ var _tun_rev := -1
 var _tun_scale := 1.0
 
 
-func _native_edge_friction() -> bool:
-	if _Statics.edge_known < 0:
-		_Statics.edge_known = 1 if (
-			ClassDB.class_exists(&"GSSimFpsBody") and ClassDB.class_has_method(&"GSSimFpsBody", &"has_edge_friction")
-		) else 0
-	return _Statics.edge_known == 1
-
-
 ## Custom-mode ticks GameSpice Sim ran whole ([method GSFpsMoveMode._native_tail]), alone or in the batch.
 var custom_native_ticks: int = 0
 ## Set by [method batch_prepare] around the head: a custom mode that may run natively leaves its tick to the batch, and
@@ -63,11 +53,7 @@ var _custom_tun := PackedFloat64Array()
 
 ## [member _custom_tun] with [param custom]'s tail written in, or empty to run its [code]_simulate[/code].
 func _native_custom_tun(state: GSFpsState, command: GSFpsCommand, custom: RefCounted) -> PackedFloat64Array:
-	if _Statics.custom_known < 0:
-		_Statics.custom_known = 1 if (
-			ClassDB.class_exists(&"GSSimFpsBody") and ClassDB.class_has_method(&"GSSimFpsBody", &"has_swim")
-		) else 0
-	if _Statics.custom_known == 0 or not _Statics.native_full or _native_tun_now().is_empty():
+	if _native_tun_now().is_empty():
 		return PackedFloat64Array()
 	# gs-sim reads the tail at SWIM_TUN_AT (84), just after the edge friction's three values.
 	if _custom_tun.size() < 84:

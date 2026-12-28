@@ -80,13 +80,13 @@ func run(sim: GSFpsSimulator, state: GSFpsState, policy: Object, steps: int, fir
 static func _tunables(m: GSFpsMotor, state: GSFpsState, idle: GSFpsCommand) -> PackedFloat64Array:
 	var f := state._f
 	if (
-		m.get_script() != GSFpsMotor or not GSFpsMotor.native_full or f.size() != COLUMN_COUNT
+		m.get_script() != GSFpsMotor or f.size() != COLUMN_COUNT
 		or f[CROUCH] != 0.0 or f[CROUCH + 1] != 0.0
 		or m.tunables.aim_button & GSFpsCommand.BUTTON_JUMP != 0
 	):
 		return PackedFloat64Array()
 	m._rebuild_effects(state)
-	if not m._clocks_may_wait(state, idle) or m._wall_jump_run_in_script(state):
+	if not m._clocks_may_wait(state, idle):
 		return PackedFloat64Array()
 	var tick := m._native_tick_tun(state)
 	return tick if tick.is_empty() else m._native_full_tun(tick)

@@ -26,10 +26,7 @@ jobs:
         secrets:
             DEPS_TOKEN: ${{ secrets.GS_DEPS_TOKEN }}
 
-    # gs-sim's native collision body against this addon's script one (examples/motor_native_parity):
-    # the motor replays recorded input streams at 22/33/66 Hz in script and native and every tick must
-    # be identical, then thousands of random queries are compared field by field. Web clients run the
-    # script and native ones the library, and they play together, so this is a gate, not a benchmark.
+    # The suites that need gs-sim's library: the wire rows, the roster loop and the motor's determinism.
     # gs-sim is resolved from .gitignore like every addon (its main has the motor module).
     # GS_SIM_REQUIRE_NATIVE is set only when the
     # checkout has the motor module, so a gs-sim without it is a skip rather than a red build.
@@ -73,8 +70,7 @@ jobs:
               run: bash project/.deps/gs-sim/ci/install.sh --platform linux-x86_64
             - name: The parity suite, native loaded
               env:
-                  # motor_native_tick_parity compares every stream (swim and ladder included) tick by tick: about
-                  # 5200 checks, 812 s on the PH build VM, past check.sh's 300 s default. Still caught if it hangs.
+                  # Past check.sh's 300 s default on a slow runner; still caught if it hangs.
                   SUITE_TIMEOUT: 1500
-                  SUITES: examples/motor_native_parity examples/motor_native_tick_parity examples/motor_batch_parity examples/flat_world_parity examples/net_pack_parity examples/tick_events_parity examples/roster_rows_parity examples/motor_determinism_selftest
+                  SUITES: examples/net_pack_parity examples/roster_rows_parity examples/motor_determinism_selftest
               run: gs-ci/scripts/check.sh project

@@ -103,7 +103,7 @@ var stuck_ticks: int = 0
 var embedded_ticks: int = 0
 
 
-## How many of those were lifted back out. See [method _lift_clear].
+## How many of those were lifted back out.
 ## The gap between the two is how often a player is left under the floor until respawn.
 var lifted_ticks: int = 0
 
@@ -152,21 +152,6 @@ var perf_caches: bool = true:
 		if body != null:
 			body.perf_caches = value
 
-## Whether a plain GROUND or AIR tick runs its start (depenetrate, ground check) and its end (friction, wish move, gravity or push, clamp, slide, ground check) in GameSpice Sim's native motor ([code]GSSimFpsBody.motor_pre/motor_post[/code]), when the body can ([method GSFpsBody.native_tick]); the jump, wall and slide moves between stay here. Same bits as this script (examples/motor_native_tick_parity.gd). On by default (API 27); a game's operator switch may turn it off, and a body with no library answers in script. Not used with [member surfaces] or a wall run's end of tick; edge friction above 1 runs natively with gs-sim's [code]GSSimFpsBody.has_edge_friction[/code] (the end of tick reads it from [method _native_full_tun]'s tail), else in script. With [member profile] on, the native start is charged to the depenetrate phase and the native end to the move phase.
-static var native_tick: bool:
-	get:
-		return _Statics.native_tick
-	set(value):
-		_Statics.native_tick = value
-
-## With [member native_tick], run the whole tick from the start ground check to the end one in one native call when the
-## library has it ([method GSFpsPhysicsBody.native_full_available]); off runs only the two halves natively.
-static var native_full: bool:
-	get:
-		return _Statics.native_full
-	set(value):
-		_Statics.native_full = value
-
 ## Per-phase microseconds of [method GSFpsMotor.simulate], filled only while [member profile] is on (a micro-benchmark and the server operator's debug flag). Index names are in [constant PHASES].
 static var profile: bool = false
 static var phase_us := PackedInt64Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
@@ -179,14 +164,6 @@ func _lap(phase: int) -> void:
 	var now := Time.get_ticks_usec()
 	phase_us[phase] += now - _lap_at
 	_lap_at = now
-
-## Ticks answered by the idle path ([member idle_fast_path]). Diagnostic.
-var idle_ticks: int = 0
-
-## A walker with no input standing on a floor the last tick proved skips the movement pipeline and asks only whether it is embedded and whether the floor is still there.
-## Same results as the full path (examples/movement_selftest.gd). Off by default: in a box world it measured 31 us a tick against 27 for the full path, because the gate sits after the timer and modifier work.
-var idle_fast_path: bool = false
-
 
 var _rest_valid: bool = false
 var _rest_position: Vector3
