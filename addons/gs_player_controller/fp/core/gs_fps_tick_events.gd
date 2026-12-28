@@ -41,7 +41,7 @@ const MODE_AIR := 1
 const INTS := 4
 const FLOATS := 2
 ## [member side] bits: the row's controller holds a surface change, modifier changes, and its
-## [signal GSFpsController.simulated] for [method GSFpsController.dispatch_row] (not derived: the payload stays on the
+## [signal GSFpsController.simulated] for [method GSFpsControllerBatch.dispatch] (not derived: the payload stays on the
 ## controller, the native derive never sees them).
 const SIDE_SURFACE := 1
 const SIDE_MODIFIERS := 2

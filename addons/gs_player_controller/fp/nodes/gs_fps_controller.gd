@@ -586,7 +586,7 @@ func begin_tick(tick: int, delta: float) -> bool:
 
 ## [method simulate_tick] after the motor: publishes the tick and emits what changed. With [member event_rows] it emits
 ## nothing: the motor's edges are recorded there, and the surface and modifier changes and [signal simulated] are held
-## for the game's [method dispatch_row] (API 54).
+## for the game's [method GSFpsControllerBatch.dispatch] (API 54).
 func end_tick(tick: int, delta: float) -> void:
 	var prof_t := Time.get_ticks_usec() if (GSFpsMotor.profile or phase_timers) else 0
 	if prof_t != 0:
@@ -659,7 +659,7 @@ func _lap_ctrl(phase: int, start: int) -> void:
 
 ## Emits the change signals for anything the tick altered.
 ## Diffed here so a game gets one edge per change instead of polling. With [member event_rows] the surface and modifier
-## changes are held for [method dispatch_row] instead ([member _ev_side]).
+## changes are held for [method GSFpsControllerBatch.dispatch] instead ([member _ev_side]).
 func _report_changes(
 	before_crouched: bool,
 	before_surface: StringName

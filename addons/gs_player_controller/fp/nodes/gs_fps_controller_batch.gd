@@ -8,7 +8,7 @@ extends RefCounted
 ##
 ## Every signal of the tick goes through the event table ([member GSFpsController.event_rows] is set for every row): the
 ## motor's edges, the surface and modifier changes and [signal GSFpsController.simulated] (API 54). The game derives and
-## dispatches them once after the call ([method dispatch], or its own walk of [method GSFpsController.dispatch_row]). The
+## dispatches them once after the call ([method dispatch], or its own walk of [method GSFpsControllerBatch.dispatch]). The
 ## statistics stay in [method GSFpsController.end_tick]. A player ticked one by one ([method GSFpsController.simulate_tick])
 ## is the fallback and is unchanged.
 ##
@@ -270,7 +270,7 @@ static func count_lanes(begun: int, ended: int, placed: int, moved: int) -> void
 
 
 ## After [method tick]: derives [param events] once and emits every row's signals through its controller
-## ([method GSFpsController.dispatch_row], entities being row numbers as [method tick] records them), then clears the
+## ([method GSFpsControllerBatch.dispatch], entities being row numbers as [method tick] records them), then clears the
 ## table. Answers the derived events.
 # native-twin: GSSimControllerBatch.dispatch
 func dispatch(events: GSFpsTickEvents) -> int:
