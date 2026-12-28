@@ -118,6 +118,11 @@ func native_batch_done(_world_touches: int, _hull_blocks: int, _hull_stops: int)
 	pass
 
 
+## Whether the native tick never takes collider [param id] as ground: the motor says so of a surface nobody can stand on.
+func refuse_ground(_id: int, _on: bool) -> void:
+	pass
+
+
 ## Declares that nothing this body queries moves between ticks ([member GSFpsMotor.static_world]), so a native body may remember
 ## its first rest query across ticks. Off by default; a body without a native one ignores it.
 func set_static_world(_on: bool) -> void:

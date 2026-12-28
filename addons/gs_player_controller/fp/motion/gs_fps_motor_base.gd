@@ -140,8 +140,6 @@ var settled_ground_ticks: int = 0
 ## ground check of exactly this state. Diagnostic; see [member reuse_settled_ground].
 var reused_ground_ticks: int = 0
 
-## Ticks [member native_full] would have run in GameSpice Sim but ran in script, because a wall run after a wall jump may start in them and the library is too old to slow it (see [method _wall_jump_run_in_script]). Diagnostic.
-var wall_jump_script_ticks: int = 0
 
 ## Skip a tick's first ground probe when the last tick ended on a settled one of the same state.
 ## Off if the floor can change between ticks (a platform that is not moved with its rider).
@@ -189,10 +187,7 @@ var idle_ticks: int = 0
 ## Same results as the full path (examples/movement_selftest.gd). Off by default: in a box world it measured 31 us a tick against 27 for the full path, because the gate sits after the timer and modifier work.
 var idle_fast_path: bool = false
 
-## Every this many idle ticks the full path runs anyway, as a safety net; 0 never.
-var idle_full_every: int = 32
 
-var _idle_streak: int = 0
 var _rest_valid: bool = false
 var _rest_position: Vector3
 var _rest_velocity: Vector3

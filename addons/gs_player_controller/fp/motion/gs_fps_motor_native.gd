@@ -21,7 +21,7 @@ func _native_tick_tun(state: GSFpsState) -> PackedFloat64Array:
 
 ## [method _native_tick_tun] whatever the mode: empty where the motor may not tick natively at all.
 func _native_tun_now() -> PackedFloat64Array:
-	if not _Statics.native_tick or surfaces != null or (tunables.edge_friction > 1.0 and not _native_edge_friction()):
+	if (tunables.edge_friction > 1.0 and not _native_edge_friction()):
 		return PackedFloat64Array()
 	if tunables != _tun_for or tunables.revision != _tun_rev or max_speed_scale != _tun_scale:
 		_tun_cache = _build_tick_tun()
@@ -90,42 +90,6 @@ func _build_tick_tun() -> PackedFloat64Array:
 	])
 
 
-## The start ground check's answer from [method _native_tick_pre].
-var _native_start_settled := false
-
-
-## [method _depenetrate], [method _reuse_rest] and [method _categorise_ground_settled] in one native call; false (nothing
-## written) when the body cannot. The script decides everything [method _reuse_rest] compares but the position, which the
-## native depenetration may move.
-func _native_tick_pre(state: GSFpsState, tun: PackedFloat64Array) -> bool:
-	var height := _height(state)
-	var rest_ok := _native_rest_ok(state, height)
-	var p := state.position
-	var v := state.velocity
-	var n := state.ground_normal
-	var id := state.ground_id
-	if _pre_in.size() != 17:
-		_pre_in.resize(17)
-	var a := _pre_in
-	a[0] = p.x; a[1] = p.y; a[2] = p.z; a[3] = v.x; a[4] = v.y; a[5] = v.z; a[6] = n.x; a[7] = n.y; a[8] = n.z
-	a[9] = state.mode; a[10] = id & 0xFFFFFFFF; a[11] = id >> 32; a[12] = height; a[13] = 1.0 if rest_ok else 0.0
-	a[14] = _rest_position.x; a[15] = _rest_position.y; a[16] = _rest_position.z
-	var r := body.native_tick(0, a, tun)
-	if r.size() < 23:
-		return false
-	_rest_valid = false
-	var flags := _native_tick_apply(state, r)
-	# As in [method simulate]: a reused start proves nothing about the end of the tick.
-	_native_start_settled = flags & 1 != 0 and flags & 2 == 0
-	if flags & 2 != 0:
-		reused_ground_ticks += 1
-	return true
-
-
-## The input rows of [method _native_tick_pre], [method _native_tick_post] and [method batch_rest_bits], kept and
-## overwritten each call rather than built: three arrays a player a tick fewer. The native side copies what it reads.
-var _pre_in := PackedFloat64Array()
-var _post_in := PackedFloat64Array()
 var _rest_in := PackedFloat64Array()
 
 
@@ -331,7 +295,9 @@ func _consts_keep(c: PackedFloat64Array, vals: PackedFloat64Array) -> void:
 ## Writes a whole native tick's 45 values into the state and the counters.
 func _native_full_apply(state: GSFpsState, r: PackedFloat64Array, o: int = 0) -> void:
 	_rest_valid = false
-	_native_full_settle(state, _native_tick_apply(state, r, o))
+	var flags := _native_tick_apply(state, r, o)
+	_settle_surface(state)
+	_native_full_settle(state, flags)
 	# The clocks and wall counters (float64 scalars, the flag and counts whole numbers) go into the clock block as they
 	# are; the wall normal through its property, which rounds it to the float32 a Vector3 holds.
 	var f := state._f
@@ -362,55 +328,6 @@ func _native_full_counters(r: PackedFloat64Array, o: int) -> void:
 	wall_jumps += int(r[o + 44])
 
 
-## From friction to the end ground check in one native call; false (nothing written) when the body cannot.
-func _native_tick_post(
-	state: GSFpsState, command: GSFpsCommand, delta: float, tun: PackedFloat64Array, jumped: bool,
-	wall: GSFpsBody.Hit, start_settled: bool, start_position: Vector3, start_velocity: Vector3
-) -> bool:
-	if state.mode != GSFpsState.Mode.GROUND and state.mode != GSFpsState.Mode.AIR:
-		return false
-	if tunables.edge_friction > 1.0:
-		# gs-sim's motor_post reads the edge friction at the full array's tail (EDGE_TUN_AT); the shorter tick array
-		# has it off. _native_tick_tun only lets such a motor here with a library that has it.
-		tun = _native_full_tun(tun)
-	var sliding := state.is_sliding()
-	var buttons := command.buttons if state.sprinting else command.buttons & ~GSFpsCommand.BUTTON_SPRINT
-	var flags := (
-		(1 if jumped else 0) | (2 if sliding else 0) | (4 if _effects.deny_move else 0)
-		| (8 if _wall_slide_ok(state, command, wall) else 0) | (16 if start_settled else 0)
-	)
-	var p := state.position
-	var v := state.velocity
-	var n := state.ground_normal
-	var id := state.ground_id
-	var push := _surface.push
-	if _post_in.size() != 36:
-		_post_in.resize(36)
-	var a := _post_in
-	a[0] = p.x; a[1] = p.y; a[2] = p.z; a[3] = v.x; a[4] = v.y; a[5] = v.z; a[6] = n.x; a[7] = n.y; a[8] = n.z
-	a[9] = state.mode; a[10] = id & 0xFFFFFFFF; a[11] = id >> 32; a[12] = _height(state); a[13] = delta; a[14] = flags
-	a[15] = command.move.x; a[16] = command.move.y; a[17] = state.yaw
-	a[18] = tunables.speed_for(buttons, load_fraction, max_speed_scale); a[19] = _effects.max_speed; a[20] = _surface.max_speed_scale
-	a[21] = tunables.slide_friction if sliding else tunables.friction; a[22] = _surface.friction_scale
-	a[23] = _effects.friction
-	a[24] = (tunables.slide_accelerate if sliding else tunables.accelerate) * _surface.accelerate_scale * _effects.accelerate
-	a[25] = tunables.air_accelerate * _effects.air_accelerate; a[26] = push.x; a[27] = push.y; a[28] = push.z
-	a[29] = tunables.gravity * _effects.gravity; a[30] = start_position.x; a[31] = start_position.y
-	a[32] = start_position.z; a[33] = start_velocity.x; a[34] = start_velocity.y; a[35] = start_velocity.z
-	var r := body.native_tick(1, a, tun)
-	if r.size() < 23:
-		return false
-	var out := _native_tick_apply(state, r)
-	if out & 16 != 0:
-		GSLog.warn(CHANNEL, "velocity became non-finite; reset to zero")
-	if out & 8 != 0:
-		settled_ground_ticks += 1
-		_stamp_rest(state)
-	else:
-		_rest_valid = false
-	return true
-
-
 ## Writes a native tick half's answer to [param state] and the counters; returns its flags.
 func _native_tick_apply(state: GSFpsState, r: PackedFloat64Array, o: int = 0) -> int:
 	state.position = Vector3(r[o], r[o + 1], r[o + 2])
@@ -436,52 +353,6 @@ func _native_tick_flags(state: GSFpsState, r: PackedFloat64Array, o: int) -> int
 	return flags
 
 
-## The whole tick for a walker standing still on the floor the last tick proved, or false (nothing written) when anything differs.
-## Same answers as the full path, which for such a tick changes nothing: wish, velocity and buttons are zero, so only the world can differ, and two queries ask it (embedded? floor still there?).
-func _idle_tick(state: GSFpsState, command: GSFpsCommand) -> bool:
-	if _rest_valid and not _rest_in_script:
-		_rest_pull()
-	if (
-		not _rest_valid or command.move != Vector2.ZERO or command.buttons != 0
-		or state.previous_buttons != 0 or state.mode != GSFpsState.Mode.GROUND
-		or state.velocity != Vector3.ZERO or state.is_sliding() or state.is_wall_running()
-		or state.position != _rest_position or state.velocity != _rest_velocity
-		or state.ground_normal != _rest_normal or state.ground_id != _rest_ground_id
-		or state.surface != _rest_surface or _height(state) != _rest_height
-		or not state.modifiers.is_empty() or _surface.push != Vector3.ZERO
-		or tunables.wall_run_enabled or tunables.wall_jump_enabled
-		or not _rest_ground_unmoved()
-	):
-		return false
-
-	_idle_streak += 1
-	if idle_full_every > 0 and _idle_streak >= idle_full_every:
-		_idle_streak = 0
-		_rest_valid = false
-		return false
-
-	var height := _rest_height
-	var centre := _capsule_centre(state.position, height)
-	var resting := body.rest_contact(centre, height, tunables.radius)
-	if resting.hit and resting.depth > 0.0:
-		return false
-
-	var probe := Vector3.DOWN * (tunables.skin_width * 2.0 + 0.02)
-	var hit := _ground_probe(centre, probe, height)
-	if (
-		not hit.hit or hit.collider_id != _rest_ground_id or hit.normal != _rest_normal
-		or probe.length() * hit.fraction < tunables.skin_width * 0.5
-	):
-		_idle_streak = 0
-		_rest_valid = false
-		return false
-
-	_resolve_surface(state)
-	idle_ticks += 1
-	settled_ground_ticks += 1
-	return true
-
-
 ## Remembers the state a settled ground check just proved, for [method _reuse_rest].
 func _stamp_rest(state: GSFpsState) -> void:
 	_rest_native = false
@@ -498,9 +369,6 @@ func _stamp_rest(state: GSFpsState) -> void:
 		_rest_ground_xform = _rest_ground_node.global_transform
 
 
-## Horizontal speed a blocked ground walk may keep this tick; 0 when the tick has no ground wish.
-var _ground_cap := 0.0
-
 var _rest_ground_node: Node3D = null
 var _rest_ground_xform := Transform3D.IDENTITY
 
@@ -508,26 +376,6 @@ var _rest_ground_xform := Transform3D.IDENTITY
 ## The ground collider as a node, or null when it is not one (a stamp then never compares transforms).
 func _ground_node(id: int) -> Node3D:
 	return body.collider_node(id) if id != 0 else null
-
-
-## Whether the state is the one the last tick ended on after a settled ground check, so the start-of-tick check would repeat its queries.
-## Only the world can differ between ticks; the stamp is dropped on any other change, so a mover carrying its rider is still probed.
-func _reuse_rest(state: GSFpsState) -> bool:
-	if not _rest_valid:
-		return false
-	if not _rest_in_script:
-		_rest_pull()
-	_rest_valid = false
-	if (
-		state.mode == GSFpsState.Mode.GROUND
-		and state.position == _rest_position and state.velocity == _rest_velocity
-		and state.ground_normal == _rest_normal and state.ground_id == _rest_ground_id
-		and state.surface == _rest_surface and _height(state) == _rest_height
-		and _rest_ground_unmoved()
-	):
-		reused_ground_ticks += 1
-		return true
-	return false
 
 
 ## False when the ground collider was moved since the stamp (a teleported platform leaves
@@ -638,6 +486,8 @@ func batch_apply_cols(
 	else:
 		_native_full_settle(state, _native_tick_flags(state, out, at))
 		_native_full_counters(out, at)
+	if surfaces != null:
+		_settle_surface(state)
 	if _body_waits:
 		_body_waits = false
 	else:

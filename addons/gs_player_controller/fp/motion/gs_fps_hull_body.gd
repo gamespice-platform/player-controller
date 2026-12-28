@@ -80,6 +80,11 @@ func set_static_world(on: bool) -> void:
 		inner.set_static_world(on)
 
 
+func refuse_ground(id: int, on: bool) -> void:
+	if inner != null:
+		inner.refuse_ground(id, on)
+
+
 func set_hull_world(world: Object, slot: int) -> bool:
 	hull_world = world if inner != null and inner.set_hull_world(world, slot) else null
 	return hull_world != null

@@ -56,6 +56,7 @@ func _nat() -> Object:
 		_native = ClassDB.instantiate(NATIVE_CLASS)
 		_hull_world_sent = false
 		_static_world_sent = false
+		_refused_sent = false
 		_trace_world_sent = _trace_world == null
 		_native.set_perf_caches(perf_caches)
 		if _in_tick:
@@ -64,6 +65,10 @@ func _nat() -> Object:
 		_static_world_sent = true
 		if _native.has_method(&"set_static_world"):  # perf-lint: allow dynamic_call once, when the world is sent
 			_native.set_static_world(_static_world)
+	if not _refused_sent:
+		_refused_sent = true
+		for id in _refused:
+			_native.refuse_ground(id, true)
 	if not _trace_world_sent:
 		_trace_world_sent = true
 		if _trace_world != null:
@@ -177,6 +182,20 @@ var _hull_world_sent: bool = false
 ## What [method set_static_world] was told; sent to the native body when it has the method.
 var _static_world := false
 var _static_world_sent := false
+
+
+## The colliders [method refuse_ground] named; sent to every native body this body makes.
+var _refused: Dictionary[int, bool] = {}
+var _refused_sent := true
+
+
+func refuse_ground(id: int, on: bool) -> void:
+	if on:
+		_refused[id] = true
+	else:
+		_refused.erase(id)
+	if _native != null and _refused_sent:
+		_native.refuse_ground(id, on)
 
 
 func set_static_world(on: bool) -> void:
