@@ -3,7 +3,7 @@ extends GSFpsMoveMode
 
 ## Climbing a ladder: a player whose hull touches a ladder box and pushes into it, or falls past it, is on it.
 ## Ladders are data, not areas, so a client replaying prediction gets the server's answer; the game calls [method update]
-## once a tick after the move to put a player on, [method _simulate] takes them off.
+## once a tick after the move to put a player on; GameSpice Sim's climb takes them off.
 
 ## The ladder boxes, world space, metres.
 var volumes: Array[AABB] = []
@@ -85,46 +85,13 @@ func update(motor: GSFpsMotor, state: GSFpsState) -> void:
 		state.velocity = Vector3.ZERO
 
 
-func _simulate(state: GSFpsState, command: GSFpsCommand, delta: float, motor: GSFpsMotor) -> void:
-	var t := motor.tunables
-	var box := touching(state.position, t.radius, t.height_at(state.crouch_fraction))
-	if box.size == Vector3.ZERO:
-		motor.set_mode(state, GSFpsState.Mode.AIR)
-		motor.move_and_slide(state, delta)
-		return
-
-	var away := _away(box, state.position)
-	if command.is_pressed(GSFpsCommand.BUTTON_JUMP):
-		state.velocity = away * jump_off_speed
-		_jumped_off_tick = state.tick
-		motor.set_mode(state, GSFpsState.Mode.AIR)
-		motor.move_and_slide(state, delta)
-		return
-
-	# The wish along the view, split into what goes into the ladder's face (turned into motion up it)
-	# and the rest, which is kept: forward climbs, looking up climbs faster, strafe slides across.
-	var basis := GSFpsMotor._view_basis(state.yaw, state.pitch)
-	var wish := (basis.forward * clampf(command.move.y, -1.0, 1.0)
-		+ basis.right * clampf(command.move.x, -1.0, 1.0)) * climb_speed
-	var into := wish.dot(away)
-	var lateral := wish - away * into
-	var perp := Vector3.UP.cross(away).normalized()
-	var up_face := away.cross(perp)
-	var v := lateral * (1.0 - dampen) - up_face * into
-	state.velocity = v.limit_length(climb_speed * 1.5)
-	motor.move_and_slide(state, delta)
-
-	# Down onto the floor at the foot: back to walking. Asked only while going down, and the mode
-	# put back if there is no floor: the ground check writes AIR for every riser, which dropped
-	# climbers off the ladder on every tick.
-	if v.y <= 0.0:
-		motor.categorise_ground(state)
-		if not state.is_grounded():
-			state.mode = mode_id
+## The climb itself runs in GameSpice Sim, from the tail [method _native_tail] sends; without the library nobody climbs.
+func _simulate(_state: GSFpsState, _command: GSFpsCommand, _delta: float, _motor: GSFpsMotor) -> void:
+	pass
 
 
-## GameSpice Sim's ladder tail (API 57) for this mode's [method _simulate]; none for a subclass, whose tick may differ.
-## The jump-off tick is stamped here for a tick that runs natively, exactly as [method _simulate] would stamp it.
+## GameSpice Sim's ladder tail (API 57) for this mode's tick; none for a subclass, whose tick may differ.
+## The jump-off tick is stamped here for a tick that runs in the library.
 func _native_tail(
 	state: GSFpsState, command: GSFpsCommand, motor: GSFpsMotor, out: PackedFloat64Array, at: int
 ) -> bool:

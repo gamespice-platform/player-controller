@@ -43,7 +43,7 @@ func _uses_crouch() -> bool:
 
 
 ## Writes into [param out] from [param at] (resized) the tail that lets GameSpice Sim run this mode's whole tick, bit for
-## bit (API 56; command and motor since 57); false (the default) runs [method _simulate], the spec and fallback. Called
+## bit (API 56; command and motor since 57); false (the default) runs the game's [method _simulate]. Called
 ## where [method _simulate] would be: state it keeps on the instance (a ladder's jump-off tick) is written here too.
 func _native_tail(
 	_state: GSFpsState, _command: GSFpsCommand, _motor: GSFpsMotor, _out: PackedFloat64Array, _at: int

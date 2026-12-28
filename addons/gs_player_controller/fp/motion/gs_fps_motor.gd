@@ -284,7 +284,7 @@ func _simulate_head(
 			_update_crouch(state, command, delta)
 
 		# GameSpice Sim runs the mode's whole tick where the mode sends a tail (GSFpsMoveMode._native_tail): in the
-		# batch when batch_prepare asks, else alone; the script below is the specification and the fallback.
+		# batch when batch_prepare asks, else alone; a game's mode without one runs its own _simulate.
 		var custom_tun := _native_custom_tun(state, command, custom)
 		if not custom_tun.is_empty():
 			if _custom_to_batch:

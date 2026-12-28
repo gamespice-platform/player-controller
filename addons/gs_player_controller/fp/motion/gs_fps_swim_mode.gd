@@ -82,7 +82,7 @@ func is_in(feet: Vector3) -> bool:
 
 
 ## The game's once-a-tick call: puts a player whose waist is in the water into this mode.
-## Leaving is handled by [method _simulate]. Noclip is left alone.
+## Leaving is part of the native swim. Noclip is left alone.
 func update(motor: GSFpsMotor, state: GSFpsState) -> void:
 	if mode_id < 0 or state.mode == mode_id or state.mode == GSFpsState.Mode.NOCLIP:
 		return
@@ -103,51 +103,13 @@ func has_room_to_float(motor: GSFpsMotor, state: GSFpsState) -> bool:
 	return not motor.probe(state, state.position, Vector3.DOWN * drop).hit
 
 
-func _simulate(
-	state: GSFpsState,
-	command: GSFpsCommand,
-	delta: float,
-	motor: GSFpsMotor
-) -> void:
-	var surface := surface_at(state.position + Vector3.UP * waist)
-
-	if is_nan(surface) or not has_room_to_float(motor, state):
-		# Out, or standing in water too shallow to float: the motor's own modes decide next tick.
-		motor.set_mode(state, GSFpsState.Mode.AIR)
-		motor.move_and_slide(state, delta)
-		return
-
-	var basis := GSFpsMotor._view_basis(state.yaw, state.pitch)
-	var wish := (basis.right * command.move.x + basis.forward * command.move.y).limit_length(1.0) * swim_speed
-	var vertical := 0.0
-	if command.is_pressed(GSFpsCommand.BUTTON_JUMP):
-		vertical += 1.0
-	if command.is_pressed(GSFpsCommand.BUTTON_CROUCH):
-		vertical -= 1.0
-
-	if vertical != 0.0:
-		wish.y += vertical * swim_speed
-	elif command.move == Vector2.ZERO and idle_sink_speed > 0.0:
-		wish.y = -idle_sink_speed
-	elif command.move == Vector2.ZERO:
-		# Nothing pressed: drift to floating, head a little out of the water.
-		var floating := surface - float_depth
-		wish.y = clampf((floating - state.position.y) * 2.0, -swim_speed * 0.5, swim_speed * 0.5)
-
-	if friction > 0.0:
-		state.velocity *= maxf(0.0, 1.0 - friction * delta)
-	var t := clampf(accelerate * delta, 0.0, 1.0)
-	state.velocity = state.velocity.lerp(wish, t)
-
-	# At the surface, a jump is a climb out: enough to get a foot over an edge beside you.
-	if vertical > 0.0 and surface - (state.position.y + waist) < exit_reach:
-		state.velocity.y = maxf(state.velocity.y, exit_speed)
-
-	motor.move_and_slide(state, delta)
+## The swim itself runs in GameSpice Sim, from the tail [method _native_tail] sends; without the library nobody swims.
+func _simulate(_state: GSFpsState, _command: GSFpsCommand, _delta: float, _motor: GSFpsMotor) -> void:
+	pass
 
 
 ## GameSpice Sim's swim tail (API 56): kind 1, the mode id, the tunables, the clamped pitch (the tick row does not
-## hold it), then each volume's position and size. None for a subclass, whose [method _simulate] may differ.
+## hold it), then each volume's position and size. None for a subclass, whose tick may differ.
 func _native_tail(
 	state: GSFpsState, _command: GSFpsCommand, _motor: GSFpsMotor, out: PackedFloat64Array, at: int
 ) -> bool:
