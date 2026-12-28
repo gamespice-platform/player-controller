@@ -115,7 +115,7 @@ func sweep(from: Vector3, motion: Vector3, height: float, radius: float) -> Hit:
 	var boxes := _hull_list()
 	if boxes.is_empty():
 		return world
-	var hit := _hull_sweep.sweep(boxes, from, motion, height, radius, world.fraction if world.hit else INF)
+	var hit: PackedFloat64Array = _hull_sweep.sweep(boxes, from, motion, height, radius, world.fraction if world.hit else INF)
 	if hit.is_empty():
 		return world
 	hull_stops += 1

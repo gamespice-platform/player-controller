@@ -399,6 +399,11 @@ func surface() -> GSFpsSurface:
 	return _surface
 
 
+## Overridden by [GSFpsMotor]; declared here for the native tick below it in the chain.
+func _settle_surface(_state: GSFpsState) -> void:
+	pass
+
+
 func _resolve_surface(state: GSFpsState) -> void:
 	if surfaces == null:
 		return
