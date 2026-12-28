@@ -68,7 +68,7 @@ func sample(tick: int, delta: float) -> GSPlayerIntent:
 	var intent := GSPlayerIntent.new()
 	intent.tick = tick
 
-	var native := GSFpsSampler.simulation()
+	var native := GSFpsSampler.native_sampler
 	if native != null:
 		native.sample_tps(self, intent, delta)
 	return intent

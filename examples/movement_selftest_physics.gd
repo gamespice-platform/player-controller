@@ -736,6 +736,12 @@ func _test_hull_rewind() -> void:
 	_check(is_equal_approx(server.around(rules, 3, bodies, 12, sweep), now) and server.counts["none"] > none_before,
 		"a mover that sent no view meets the present, counted none")
 
+	_check_rules_follow()
+	world.queue_free()
+	_done()
+
+
+func _check_rules_follow() -> void:
 	var link := ControllerLink.new()
 	link.held["mp_solidplayers_unlag"] = "1"
 	var client := GSPlayerBodyRules.new()
@@ -743,8 +749,6 @@ func _test_hull_rewind() -> void:
 	link.replicated_cvar_changed.emit("mp_solidplayers_unlag", "0")
 	_check(not client.unlag and not client.set_cvar("mp_solidplayers_unlag", "x"), "and its changes; a non-number is refused")
 	_check(client.cvar_specs().size() == 2, "the rule registers two cvars")
-	world.queue_free()
-	_done()
 
 
 class ControllerLink:

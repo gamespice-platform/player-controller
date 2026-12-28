@@ -123,65 +123,77 @@ func apply_scales(picks: GSFpsViewMotion, landing: float, strafe: float, wall: f
 
 ## Moves every cue on by [param delta] seconds toward what [param state] asks for. Once a
 ## rendered frame, with the state as drawn (interpolated), never once a tick.
+# native-twin: GSSimFpsViewMotion.advance
 func advance(state: GSFpsState, delta: float) -> void:
 	native.advance(self, state, delta)
 
 
 ## A landing at [param impact] m/s downward. Connect to [signal GSFpsController.landed].
 ## Kicks the eye's velocity so the dip peaks at [member landing_dip] times the impact's weight.
+# native-twin: GSSimFpsViewMotion.note_landing
 func note_landing(impact: float) -> void:
 	native.note_landing(self, impact)
 
 
 ## Drops everything. After a teleport or a respawn.
+# native-twin: GSSimFpsViewMotion.snap
 func snap() -> void:
 	native.snap()
 
 
 ## The camera's roll this frame, degrees (positive leans left): strafe, slide and wall run,
 ## bounded by [member roll_limit].
+# native-twin: GSSimFpsViewMotion.roll
 func roll() -> float:
 	return native.roll(roll_limit)
 
 
 ## The roll to give a drawn body, degrees about its forward axis (positive tips the head left,
 ## so a wall on the right gives a positive roll). Zero off a wall.
+# native-twin: GSSimFpsViewMotion.body_roll
 func body_roll() -> float:
 	return native.body_roll()
 
 
 ## The extra turn to give a drawn body, degrees about up (positive turns left), toward the wall.
+# native-twin: GSSimFpsViewMotion.body_yaw
 func body_yaw() -> float:
 	return native.body_yaw()
 
 
 ## The strafe and slide part of [method roll], degrees.
+# native-twin: GSSimFpsViewMotion.strafe_roll
 func strafe_roll_now() -> float:
 	return native.strafe_roll()
 
 
 ## World-space offset for the eye this frame, metres, away from the wall being run along.
+# native-twin: GSSimFpsViewMotion.eye_shift
 func eye_shift() -> Vector3:
 	return native.eye_shift()
 
 
 ## The wall-run lean as drawn this frame, degrees.
+# native-twin: GSSimFpsViewMotion.wall_roll
 func wall_roll() -> float:
 	return native.wall_roll()
 
 
 ## Metres to add to the eye's height this frame: 0 or below, the landing dip.
+# native-twin: GSSimFpsViewMotion.eye_drop
 func eye_drop() -> float:
 	return native.eye_drop()
 
 
 ## Degrees to add to the view's pitch this frame (up positive): the landing nod.
+# native-twin: GSSimFpsViewMotion.pitch
 func pitch() -> float:
 	return native.pitch()
 
 
 ## Degrees to add to the camera's field of view this frame: the speed, slide and wall-run
 ## widening.
+# native-twin: GSSimFpsViewMotion.fov_added
 func fov_added() -> float:
 	return native.fov_added()
 

@@ -161,6 +161,8 @@ func _ready() -> void:
 		return
 
 	_resolve()
+	_native.bind_nodes(_body, _head, _camera)
+	_ready_ok = _camera != null
 
 
 func _resolve() -> void:
@@ -198,40 +200,40 @@ func _resolve() -> void:
 	if _camera == null:
 		GSLog.warn(CHANNEL, "no camera resolved; the view will do nothing")
 
-	_native.call(&"bind_nodes", _body, _head, _camera)
-	_ready_ok = _camera != null
-
 
 ## Applies a simulated state to the visible nodes.
 ## [param state] is the interpolated render state, not the raw tick state.
 # native-twin: GSSimFpsView.apply
 func apply(state: GSFpsState, motor: GSFpsMotor, delta: float) -> void:
 	if _ready_ok and state != null and motor != null:
-		_native.call(&"apply", self, motor, state, delta)
+		_native.apply(self, motor, state, delta)
 
 
 ## The wall-run roll as drawn this frame, in degrees. For a test or a HUD.
 func wall_roll() -> float:
-	return _native.call(&"cues").call(&"wall_roll")
+	return _native.cues().wall_roll()
 
 
 ## Kicks the view down. Connect to [signal GSFpsController.landed].
 ## A kick to the eye's velocity ([GSFpsViewMotion.note_landing]), so the eye dips and returns with no frame where it jumps.
+# native-twin: GSSimFpsView.note_landing
 func note_landing(impact: float) -> void:
-	_native.call(&"note_landing", self, impact)
+	_native.note_landing(self, impact)
 
 
 ## Tells the view the simulation stepped up by [param height] metres.
 ## Called when a tick's vertical gain looks like a stair step; the view pays it back over [member step_smooth_time].
+# native-twin: GSSimFpsView.note_step_up
 func note_step_up(height: float) -> void:
 	if smooth_step_up and height > 0.0:
-		_native.call(&"note_step_up", height)
+		_native.note_step_up(height)
 
 
 ## Drops all smoothing. Call after a teleport or respawn, or the camera eases across the whole distance.
+# native-twin: GSSimFpsView.snap
 func snap() -> void:
 	external_offset = Vector3.ZERO
-	_native.call(&"snap")
+	_native.snap()
 
 
 func camera() -> Camera3D:
@@ -239,8 +241,8 @@ func camera() -> Camera3D:
 
 
 func describe() -> Dictionary:
-	var cues: RefCounted = _native.call(&"cues")
-	var heights: Vector3 = _native.call(&"heights")
+	var cues: RefCounted = _native.cues()
+	var heights: Vector3 = _native.heights()
 	return {
 		"camera": _camera.name if _camera != null else "<none>",
 		"head": _head.name if _head != null else "<none>",

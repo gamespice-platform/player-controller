@@ -68,7 +68,7 @@ func _apply_intent(intent: GSPlayerIntent, delta: float) -> void:
 		return
 
 	# The look is applied in the tick, not by a sampler, so a replayed command turns the camera as the live one did.
-	var native := GSTpsMotor.simulation()
+	var native := GSTpsMotor.native_tps
 	if native == null:
 		return
 	if intent != null and rig != null and intent.just_pressed(GSPlayerIntent.Btn.ABILITY_3):

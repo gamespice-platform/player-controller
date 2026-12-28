@@ -156,7 +156,7 @@ func _handle_drag(event: InputEventScreenDrag) -> void:
 
 func sample(delta: float = 0.0) -> GSFpsCommand:
 	var command := GSFpsCommand.new()
-	var native := simulation()
+	var native := native_sampler
 	if native != null:
 		native.sample_touch(self, command, delta)
 	return command
@@ -166,7 +166,7 @@ func describe() -> Dictionary:
 	var out := super.describe()
 	out["move_finger"] = _move_finger
 	out["look_finger"] = _look_finger
-	var native := simulation()
+	var native := native_sampler
 	if native != null:
 		var stick: Vector2 = native.stick(self)
 		out["stick"] = "(%.2f, %.2f)" % [stick.x, stick.y]

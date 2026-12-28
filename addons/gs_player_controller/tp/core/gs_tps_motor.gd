@@ -5,7 +5,6 @@ extends RefCounted
 ## Simpler than GameSpice Player Controller's motor: Godot's move_and_slide resolves collisions, so it is deterministic
 ## only given the same collision results (fine for replay, not bit-exact rewind against a server).
 
-static var _native: RefCounted = null
 
 
 ## One tick. Mutates [param state] and returns the velocity to move with.
@@ -16,7 +15,7 @@ static func step(
 	delta: float,
 	on_floor: bool
 ) -> Vector3:
-	var native := simulation()
+	var native := native_tps
 	return native.step(state, intent, tunables, delta, on_floor) if native != null else Vector3.ZERO
 
 
@@ -28,14 +27,11 @@ static func look(
 	tunables: GSTpsTunables,
 	sensitivity: float = 1.0
 ) -> void:
-	var native := simulation()
+	var native := native_tps
 	if native != null:
 		native.look(state, delta_look, tunables, sensitivity)
 
 
 ## GameSpice Sim's [code]GSSimTps[/code], which runs all of this; one for every player. [code]null[/code] without the
 ## library, and then nobody moves.
-static func simulation() -> RefCounted:
-	if _native == null:
-		_native = GSNativeHooks.make(&"GSSimTps", "third-person characters do not move")
-	return _native
+static var native_tps: RefCounted = GSNativeHooks.make(&"GSSimTps", "third-person characters do not move")

@@ -192,29 +192,9 @@ func _nat() -> Object:
 
 
 ## Sends the world as two packed arrays, 6 floats a box and 4 a plane.
-# hot-script: runs once each time a box, plane or the floor changes
+# native-twin: GSSimFpsBody.send_flat_boxes
 func _send_world() -> void:
-	var pb := PackedFloat32Array()
-	pb.resize(boxes.size() * 6)
-	var at := 0
-	for box: AABB in boxes:
-		pb[at] = box.position.x
-		pb[at + 1] = box.position.y
-		pb[at + 2] = box.position.z
-		pb[at + 3] = box.size.x
-		pb[at + 4] = box.size.y
-		pb[at + 5] = box.size.z
-		at += 6
-	var pp := PackedFloat32Array()
-	pp.resize(planes.size() * 4)
-	at = 0
-	for plane: Plane in planes:
-		pp[at] = plane.normal.x
-		pp[at + 1] = plane.normal.y
-		pp[at + 2] = plane.normal.z
-		pp[at + 3] = plane.d
-		at += 4
-	_native.set_flat_world(floor_y, pb, pp)
+	_native.send_flat_boxes(floor_y, boxes, planes)
 	_sent_revision = _revision
 	_sent_boxes = boxes.size()
 	_sent_planes = planes.size()

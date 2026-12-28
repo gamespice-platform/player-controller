@@ -102,25 +102,9 @@ func count_native(moved: int, ring: int, missed: int, teleported: int, unsent: i
 
 
 ## Stands the hulls where [param mover]'s last command said, one call for all of them.
+# native-twin: GSSimHullView.rewind_view
 func _rewind(mover: Variant, bodies: Dictionary, tick: int, mover_feet: Variant) -> void:  # perf-lint: allow untyped_array the game's own dictionary, keyed as it likes
-	end_view()
-	var sent: Variant = view_fn.call(mover) if view_fn.is_valid() else null  # perf-lint: allow dynamic_call injected view source
-	if not (sent is Array) or (sent as Array).size() < 4 or int(sent[0]) < 0:
-		counts["none"] += int(_native.call(&"others", mover, bodies))  # perf-lint: allow dynamic_call gs-sim class, reached by name
-		return
-	_check_grid()
-	var view := resolve(int(sent[0]), int(sent[1]), int(sent[2]), int(sent[3]), tick)
-	var tally: PackedInt64Array
-	if is_server:
-		tally = _native.call(&"rewind", mover, bodies, view[0], view[1], view[2], teleport_cut, snap_fn, reach, mover_feet)  # perf-lint: allow dynamic_call gs-sim class, reached by name
-	else:
-		tally = _native.call(&"rewind_drawn", mover, bodies, view[0], view[1], view[2], client_fn, snap_fn, reach, mover_feet)  # perf-lint: allow dynamic_call gs-sim class, reached by name
-	if tally.is_empty():
-		return
-	moved_total += tally[0]
-	counts["ring" if is_server else "interp"] += tally[1]
-	counts["teleport"] += tally[3]
-	_miss(tally[2])
+	_native.rewind_view(self, mover, bodies, tick, mover_feet)
 
 
 func _take_native() -> void:
@@ -156,18 +140,9 @@ func ring_at(id: Variant, tick: int) -> Variant:
 
 
 ## For a test or a report: [param id]'s feet blended between the samples at [param older] and [param newer] at [param render]; null when either is not held or they are a teleport apart.
+# native-twin: GSSimHullView.ring_between
 func ring_between(id: Variant, older: int, newer: int, render: float) -> Variant:
-	var a: Variant = ring_at(id, older)
-	var b: Variant = ring_at(id, newer)
-	if a == null or b == null:
-		_miss(1)
-		return null
-	if (a as Vector3).distance_to(b) > teleport_cut:
-		counts["teleport"] += 1
-		return null
-	var alpha := 0.0 if newer <= older else clampf((render - float(older)) / float(newer - older), 0.0, 1.0)
-	counts["ring"] += 1
-	return (a as Vector3).lerp(b, alpha)
+	return _native.ring_between(self, id, older, newer, render) if _native != null else null
 
 
 ## [param id]'s feet at [param render] with no bracket named: the two ticks around it.
@@ -176,13 +151,16 @@ func ring_near(id: Variant, render: float) -> Variant:
 	return ring_between(id, low, low + 1 if float(low) < render else low, render)
 
 
+# native-twin: GSSimHullView.count_miss
 func _miss(count: int) -> void:
-	var was: int = counts["miss"]
-	if count <= 0:
-		return
-	counts["miss"] = was + count
-	if (was + WARN_EVERY - 1) / WARN_EVERY != (was + count + WARN_EVERY - 1) / WARN_EVERY:
-		GSLog.warn(CHANNEL, "a hull rewind asked for a tick the ring does not hold; the hull stays where it is", {"misses": counts["miss"], "capacity": capacity})  # perf-lint: allow alloc rate-limited warning on a ring miss
+	if _native != null:
+		_native.count_miss(self, count)
+
+
+## gs-sim asks for this once every [constant WARN_EVERY] misses.
+# hot-script: rules the rate-limited warning GSSimHullView.count_miss asks for
+func _warn_miss() -> void:
+	GSLog.warn(CHANNEL, "a hull rewind asked for a tick the ring does not hold; the hull stays where it is", {"misses": counts["miss"], "capacity": capacity})  # perf-lint: allow alloc rate-limited warning on a ring miss
 
 
 # --- The answer, both ends ---------------------------------------------------

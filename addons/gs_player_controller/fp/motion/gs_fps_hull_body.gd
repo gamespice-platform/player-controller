@@ -62,6 +62,7 @@ func set_static_world(on: bool) -> void:
 		inner.set_static_world(on)
 
 
+# native-twin: GSSimFpsBody.refuse_ground
 func refuse_ground(id: int, on: bool) -> void:
 	if inner != null:
 		inner.refuse_ground(id, on)

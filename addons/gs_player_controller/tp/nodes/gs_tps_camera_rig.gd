@@ -80,7 +80,7 @@ func set_fade_mask(mask: int) -> void:
 ## Places the rig from a state. Called once a frame, not once a tick: the camera is
 ## presentation and a camera moved only on ticks judders.
 func follow(state: GSTpsState, feet: Vector3, delta: float) -> void:
-	var native := GSTpsMotor.simulation()
+	var native := GSTpsMotor.native_tps
 	if native != null:
 		native.follow(self, state, feet, delta)
 

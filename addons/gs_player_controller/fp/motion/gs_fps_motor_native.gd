@@ -284,12 +284,7 @@ func _native_full_apply(state: GSFpsState, r: PackedFloat64Array, o: int = 0) ->
 	var flags := _native_tick_apply(state, r, o)
 	_settle_surface(state)
 	_native_full_settle(state, flags)
-	# The clocks and wall counters (float64 scalars, the flag and counts whole numbers) go into the clock block as they
-	# are; the wall normal through its property, which rounds it to the float32 a Vector3 holds.
-	var f := state._f
-	for i in 13:
-		f[_Cols.CLOCKS + i] = r[o + 23 + i]
-	state.wall_normal = Vector3(r[o + 36], r[o + 37], r[o + 38])
+	_glue.write_clocks(state, r, o)
 	_native_full_counters(r, o)
 
 

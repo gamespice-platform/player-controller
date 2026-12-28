@@ -544,6 +544,7 @@ func end_tick(tick: int, delta: float) -> void:
 
 ## Per-phase microseconds of [method simulate_tick] outside the motor, filled only while [member GSFpsMotor.profile] is on: pre (copy, gates), consume+mask, motor, publish, report, signals+stats, post.
 static var phase_us := PackedInt64Array([0, 0, 0, 0, 0, 0, 0, 0])
+static var _glue: Object = GSNativeHooks.make(&"GSSimFpsSettle", "phase times are not kept")
 ## Fills [member phase_us] without [member GSFpsMotor.profile], which also turns the native motor off: the phases of the rows the script loops take. The native ones stay native ([member GSFpsControllerBatch.native_timers]).
 static var phase_timers := false
 const WALK_PATH := "res://addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd"
@@ -561,10 +562,9 @@ func _lap_ctrl(phase: int, start: int) -> void:
 
 
 ## Adds what the native halves of a tick took to [member phase_us].
+# native-twin: GSSimFpsSettle.add_laps
 func _add_laps() -> void:
-	var laps: PackedInt64Array = _native_tick.laps()
-	for phase in laps.size():
-		phase_us[phase] += laps[phase]
+	phase_us = _glue.add_laps(phase_us, _native_tick.laps())
 	_lap_ctrl_at = Time.get_ticks_usec()
 
 

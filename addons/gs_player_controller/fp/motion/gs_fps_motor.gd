@@ -464,20 +464,10 @@ func _simulate_noclip(
 
 ## What the game's [member surfaces] says of the floor a native tick ended on: its scales for the next tick. A floor the
 ## surface says cannot be stood on is left at once and the body is told never to take it as ground again.
+# native-twin: GSSimFpsSettle.settle_surface
 func _settle_surface(state: GSFpsState) -> void:
-	if surfaces == null:
-		return
-	state.surface = _surface_id_for(state.ground_id) if state.mode == GSFpsState.Mode.GROUND else &""
-	_resolve_surface(state)
-	if state.surface != &"" and not _surface.standable:
-		body.refuse_ground(state.ground_id, true)
-		state.mode = GSFpsState.Mode.AIR
-		state.ground_normal = Vector3.UP
-		state.ground_id = 0
-		state.surface = &""
-		_resolve_surface(state)
-		_rest_valid = false
-	_rest_surface = state.surface
+	if _glue != null:
+		_glue.settle_surface(self, state)
 
 
 ## Asks the game which surface a collider is. Empty when it has no resolver.
@@ -535,24 +525,10 @@ const TIMER_CAP := 1000.0
 
 
 ## Re-runs the ground check. For a mode deciding whether it should hand back.
+# native-twin: GSSimFpsSettle.categorise
 func categorise_ground(state: GSFpsState) -> void:
-	if state.mode == GSFpsState.Mode.NOCLIP:
-		return
-	_rest_valid = false
-	var tun := _native_tun_now()
-	if tun.is_empty():
-		return
-	var p := state.position
-	var v := state.velocity
-	var n := state.ground_normal
-	var id := state.ground_id
-	var r := body.native_tick(0, PackedFloat64Array([
-		p.x, p.y, p.z, v.x, v.y, v.z, n.x, n.y, n.z, state.mode, id & 0xFFFFFFFF, id >> 32, _height(state), 0.0, 0.0, 0.0, 0.0,
-	]), tun)
-	if r.size() < 23:
-		return
-	_native_tick_apply(state, r)
-	_settle_surface(state)
+	if _glue != null:
+		_glue.categorise(self, state)
 
 
 ## Eye position for a state, for the camera and for anything tracing from the view.

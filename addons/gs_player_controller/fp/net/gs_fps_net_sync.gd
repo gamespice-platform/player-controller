@@ -171,7 +171,7 @@ static func estimated_state_bits() -> int:
 
 # native-twin: GSSimFpsNetPack.flags
 static func pack_flags(state: GSFpsState) -> int:
-	var pack := packer()
+	var pack := _packer
 	return pack.flags(state, timer_scale) if pack else 0
 
 
@@ -182,14 +182,14 @@ static func set_tick_rate(rate: int) -> void:
 
 # native-twin: GSSimFpsNetPack.set_flags
 static func unpack_flags(state: GSFpsState, flags: int) -> void:
-	var pack := packer()
+	var pack := _packer
 	if pack: pack.set_flags(state, flags, timer_scale)
 
 
 ## The active modifier set as a bit per registered index.
 # native-twin: GSSimFpsNetPack.modifiers
 static func pack_modifiers(state: GSFpsState) -> int:
-	var pack := packer()
+	var pack := _packer
 	return pack.modifiers(state) if pack else 0
 
 
@@ -197,7 +197,7 @@ static func pack_modifiers(state: GSFpsState) -> int:
 ## Expiries come back as "until removed" because they were not sent; see [code]net_modifiers[/code] in [method state_specs].
 # native-twin: GSSimFpsNetPack.set_modifiers
 static func unpack_modifiers(state: GSFpsState, mask: int) -> void:
-	var pack := packer()
+	var pack := _packer
 	if pack: pack.set_modifiers(state, mask)
 
 
@@ -205,22 +205,12 @@ static func unpack_modifiers(state: GSFpsState, mask: int) -> void:
 ## [param target] is a [Variant] because it is a [code]GSNetBehaviour[/code] in practice and this file cannot name it.
 # native-twin: GSSimFpsNetPack.pull_state
 static func pull(state: GSFpsState, target: Variant) -> void:
-	var pack := packer()
+	var pack := _packer
 	if pack: pack.pull_state(state, target, timer_scale)
 
 
-## gs-sim's packer, made on first use; null without the library, and then nothing is packed or restored.
-static var _packer: Object = null
-static var _packer_tried := false
-
-
-# perf-lint: allow singleton_lookup one class lookup in the process, on the first call
-static func packer() -> Object:
-	if not _packer_tried:
-		_packer_tried = true
-		if ClassDB.class_exists(&"GSSimFpsNetPack"):
-			_packer = ClassDB.instantiate(&"GSSimFpsNetPack")
-	return _packer
+## gs-sim's packer; null without the library, and then nothing is packed or restored.
+static var _packer: Object = ClassDB.instantiate(&"GSSimFpsNetPack") if ClassDB.class_exists(&"GSSimFpsNetPack") else null
 
 
 ## The jump timers (coyote, jump buffer, cooldown) in 1/7680 s, which is a whole number of
@@ -253,19 +243,19 @@ static func stamina_specs() -> Array[Dictionary]:
 ## server's rather than close, which flips a sprint or exhaustion at the boundary.
 # native-twin: GSSimFpsNetPack.snap_stamina
 static func snap_stamina(state: GSFpsState) -> void:
-	var pack := packer()
+	var pack := _packer
 	if pack: pack.snap_stamina(state)
 
 
 # native-twin: GSSimFpsNetPack.timers
 static func pack_timers(state: GSFpsState) -> int:
-	var pack := packer()
+	var pack := _packer
 	return pack.timers(state) if pack else 0
 
 
 # native-twin: GSSimFpsNetPack.set_timers
 static func unpack_timers(state: GSFpsState, code: int) -> void:
-	var pack := packer()
+	var pack := _packer
 	if pack: pack.set_timers(state, code)
 
 
@@ -280,13 +270,13 @@ static func rewind_specs2() -> Array[Dictionary]:
 
 # native-twin: GSSimFpsNetPack.timers2
 static func pack_timers2(state: GSFpsState) -> int:
-	var pack := packer()
+	var pack := _packer
 	return pack.timers2(state) if pack else 0
 
 
 # native-twin: GSSimFpsNetPack.set_timers2
 static func unpack_timers2(state: GSFpsState, code: int) -> void:
-	var pack := packer()
+	var pack := _packer
 	if pack: pack.set_timers2(state, code)
 
 
@@ -294,7 +284,7 @@ static func unpack_timers2(state: GSFpsState, code: int) -> void:
 ## Everything the simulation reads must be restored here, or the replay starts from a state the server never computed.
 # native-twin: GSSimFpsNetPack.push_state
 static func push(source: Variant, state: GSFpsState) -> void:
-	var pack := packer()
+	var pack := _packer
 	if pack: pack.push_state(source, state, timer_scale)
 
 
@@ -306,7 +296,7 @@ static func push(source: Variant, state: GSFpsState) -> void:
 # native-twin: GSSimFpsNetPack.push_columns
 static func push_core(state: GSFpsState, position: Vector3, velocity: Vector3, yaw: float, flags: int,
 		timers2: int = -1, exact: PackedFloat32Array = PackedFloat32Array()) -> void:
-	var pack := packer()
+	var pack := _packer
 	if pack: pack.push_columns(state, position, velocity, yaw, flags, timers2, timer_scale, exact)
 
 
@@ -323,7 +313,7 @@ const EXACT_FLOATS_TIMED := 16
 ## A [constant EXACT_FLOATS_TIMED] record of [param state]: what [method push_exact] writes back. The server and the predicting client both go on from [code]push_exact(state, pack_exact(state))[/code], as a rewind does, so a replay and the server count the same float32 timers.
 # native-twin: GSSimFpsNetPack.exact
 static func pack_exact(state: GSFpsState) -> PackedFloat32Array:
-	var pack := packer()
+	var pack := _packer
 	return pack.exact(state) if pack else PackedFloat32Array()
 
 
@@ -331,7 +321,7 @@ static func pack_exact(state: GSFpsState) -> PackedFloat32Array:
 ## for a record of another length.
 # native-twin: GSSimFpsNetPack.set_exact
 static func push_exact(state: GSFpsState, exact: PackedFloat32Array) -> bool:
-	var pack := packer()
+	var pack := _packer
 	return pack != null and pack.set_exact(state, exact)
 
 

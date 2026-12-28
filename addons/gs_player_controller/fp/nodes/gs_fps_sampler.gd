@@ -75,8 +75,6 @@ const _BUTTON_ROLES := {
 	"noclip": GSFpsCommand.BUTTON_NOCLIP,
 }
 
-## GameSpice Sim's [code]GSSimSampler[/code], one for every sampler. See [method simulation].
-static var _native: RefCounted = null
 
 
 func _init(p_tunables: GSFpsTunables) -> void:
@@ -149,7 +147,7 @@ static func _is_held_on_shift(action: StringName) -> bool:
 ## Call once per simulated tick, not per frame, or the view lags the mouse by a frame-rate-dependent fraction.
 func sample(delta: float = 0.0) -> GSFpsCommand:
 	var command := GSFpsCommand.new()
-	var native := simulation()
+	var native := native_sampler
 	if native != null:
 		native.sample(self, command, delta)
 	return command
@@ -157,15 +155,12 @@ func sample(delta: float = 0.0) -> GSFpsCommand:
 
 ## GameSpice Sim's [code]GSSimSampler[/code], which reads the devices. [code]null[/code] without the library, and then
 ## every command is neutral.
-static func simulation() -> RefCounted:
-	if _native == null:
-		_native = GSNativeHooks.make(&"GSSimSampler", "the player's keys, stick and mouse are not read")
-	return _native
+static var native_sampler: RefCounted = GSNativeHooks.make(&"GSSimSampler", "the player's keys, stick and mouse are not read")
 
 
 ## The sprint toggle alone, on a command built by hand. [method sample] applies it already.
 func _apply_sprint_toggle(command: GSFpsCommand, move: Vector2) -> void:
-	var native := simulation()
+	var native := native_sampler
 	if native != null:
 		native.toggle_sprint(self, command, move)
 
@@ -174,7 +169,7 @@ func _apply_sprint_toggle(command: GSFpsCommand, move: Vector2) -> void:
 ## For drawing the view once per frame: with the display faster than the tick rate some frames run no tick, so the camera froze and then doubled (96 of 864 frames each at 144 Hz).
 ## The commands do not change: the angles are cumulative, so the next [method sample] carries this motion exactly as before. Suspended, it folds nothing.
 func look_now() -> Vector2:
-	var native := simulation()
+	var native := native_sampler
 	return native.look_now(self) if native != null else Vector2(yaw, pitch)
 
 

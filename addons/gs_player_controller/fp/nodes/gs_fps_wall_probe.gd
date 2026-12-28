@@ -9,5 +9,6 @@ static var _native: RefCounted = ClassDB.instantiate(&"GSSimFpsWallProbe")
 
 
 ## The nearest near-vertical wall's normal beside [param position] (the feet), or ZERO.
+# native-twin: GSSimFpsWallProbe.find
 static func find(space: PhysicsDirectSpaceState3D, position: Vector3, velocity: Vector3, mask: int, reach: float = 1.0, chest: float = 1.0) -> Vector3:
 	return _native.find(space, position, velocity, mask, reach, chest)

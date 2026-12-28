@@ -45,20 +45,8 @@ func _nat() -> Object:
 		_native.set_perf_caches(perf_caches)
 		if _in_tick:
 			_native.begin_tick()
-	if not _static_world_sent:
-		_static_world_sent = true
-		if _native.has_method(&"set_static_world"):  # perf-lint: allow dynamic_call once, when the world is sent
-			_native.set_static_world(_static_world)
-	if not _refused_sent:
-		_refused_sent = true
-		for id in _refused:
-			_native.refuse_ground(id, true)
-	if not _trace_world_sent:
-		_trace_world_sent = true
-		if _trace_world != null:
-			_native.set_trace_mirror(_trace_world)
-		elif _native.has_method(&"clear_flat_world"):  # perf-lint: allow dynamic_call once, when the world is sent
-			_native.clear_flat_world()
+	if not (_static_world_sent and _refused_sent and _trace_world_sent):
+		_native.send_pending(self)
 	if _native_space != _space:
 		_native_space = _space
 		_native.set_space(_space)
@@ -173,6 +161,7 @@ var _refused: Dictionary[int, bool] = {}
 var _refused_sent := true
 
 
+# native-twin: GSSimFpsBody.refuse_ground
 func refuse_ground(id: int, on: bool) -> void:
 	if on:
 		_refused[id] = true

@@ -85,6 +85,7 @@ var _loop: int = 0
 ## Meta values per row: 4 where GameSpice Sim runs the rows' clocks too ([code]run_rows[/code]), else 3.
 var _meta_len: int = 3
 ## Whether the library has [code]run_cols[/code], and whether this loop uses it.
+static var _flags: Object = GSNativeHooks.make(&"GSSimFpsSettle", "player moves are not batched")
 var _cols_ok := false
 var _use_cols := false
 ## Whether the library has [code]run_slots[/code], and whether this loop uses it.
@@ -176,11 +177,7 @@ func start(delta: float) -> bool:
 			return false
 		_native = ClassDB.instantiate(NATIVE_CLASS)
 		_take_native()
-	_use_cols = _cols_ok and native_cols
-	_use_states = _use_cols and _states_ok and native_state
-	_use_finish = _use_states and _finish_ok and native_finish
-	_use_steady = steady_rows and _use_states and _crouch_ok and native_crouch and _fill_ok and native_fill
-	opens_bodies = _use_steady and _body_ok and native_body
+	_flags.batch_flags(self)
 	_stride = _SLOT if _use_states and not _use_finish else _OUT
 	_delta = delta
 	_count = 0

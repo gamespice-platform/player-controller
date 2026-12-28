@@ -38,6 +38,8 @@ var max_speed_scale: float = 1.0
 
 ## Surfaces this motor knows about. Null means every surface behaves the same.
 var surfaces: GSFpsSurfaceSet = null
+## GameSpice Sim's [code]GSSimFpsSettle[/code]: the motor's per-tick bookkeeping.
+static var _glue: Object = GSNativeHooks.make(&"GSSimFpsSettle", "ground surfaces are not settled")
 
 
 ## Maps the collider a ground probe hit to a surface id.

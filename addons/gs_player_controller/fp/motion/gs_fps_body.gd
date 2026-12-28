@@ -5,6 +5,9 @@ extends RefCounted
 ## Not [method PhysicsBody3D.move_and_collide] or [method CharacterBody3D.move_and_slide]: tests need arithmetic without a physics world, a server may run a heightfield, and move_and_slide keeps state a rewind does not restore.
 ## Implementations must be pure: the same query on the same world gives the same answer, or prediction never converges.
 
+## GameSpice Sim's [code]GSSimFpsSettle[/code], which fills [method _hit_of]'s answer.
+static var _hits: Object = GSNativeHooks.make(&"GSSimFpsSettle", "nothing is hit")
+
 ## What a swept collider hit.
 class Hit extends RefCounted:
 	## Whether anything was hit at all.
@@ -220,10 +223,9 @@ func describe() -> Dictionary:
 
 
 ## A native answer as a [GSFpsBody.Hit]: empty for a miss, else fraction, normal, point, depth and the collider id in halves.
+# native-twin: GSSimFpsSettle.fill_hit
 static func _hit_of(a: PackedFloat64Array) -> Hit:
-	var h := Hit.new()
-	if a.is_empty():
-		return h
+	return _hits.fill_hit(Hit.new(), a) if _hits != null else Hit.new()
 	h.hit = true
 	h.fraction = a[0]
 	h.normal = Vector3(a[1], a[2], a[3])
