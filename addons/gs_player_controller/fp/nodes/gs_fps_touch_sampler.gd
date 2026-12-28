@@ -155,50 +155,20 @@ func _handle_drag(event: InputEventScreenDrag) -> void:
 
 
 func sample(delta: float = 0.0) -> GSFpsCommand:
-	# Advances the tap timer on the sampling tick rather than in _process, so a
-	# sampler that is not being driven does not accumulate time.
-	if _look_finger != -1:
-		_look_elapsed += delta
-
-	var command := super.sample(delta)
-
-	if suspended:
-		return command
-
-	command.move = _stick()
-	command.buttons |= _held | _tapped
-
-	# A tap lasts exactly one command. Holding it for longer would make a tap and a
-	# hold indistinguishable to the simulation.
-	_tapped = 0
-
+	var command := GSFpsCommand.new()
+	var native := simulation()
+	if native != null:
+		native.sample_touch(self, command, delta)
 	return command
-
-
-## The virtual stick's deflection, as a move vector.
-func _stick() -> Vector2:
-	if _move_finger == -1:
-		return Vector2.ZERO
-
-	var offset := _move_current - _move_origin
-	var deflection := offset.length() / stick_radius
-
-	if deflection <= dead_zone:
-		return Vector2.ZERO
-
-	# Rescaled from the dead zone rather than clamped, so the first millimetre of
-	# travel past it is a slow walk and not a jump to a quarter speed.
-	var scaled := minf((deflection - dead_zone) / (1.0 - dead_zone), 1.0)
-	var direction := offset.normalized()
-
-	# Screen y grows downward; forward is up the screen.
-	return Vector2(direction.x, -direction.y) * scaled
 
 
 func describe() -> Dictionary:
 	var out := super.describe()
 	out["move_finger"] = _move_finger
 	out["look_finger"] = _look_finger
-	out["stick"] = "(%.2f, %.2f)" % [_stick().x, _stick().y]
+	var native := simulation()
+	if native != null:
+		var stick: Vector2 = native.stick(self)
+		out["stick"] = "(%.2f, %.2f)" % [stick.x, stick.y]
 	out["held"] = ", ".join(GSFpsCommand.button_names(_held))
 	return out

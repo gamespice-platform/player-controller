@@ -68,77 +68,13 @@ func sample(tick: int, delta: float) -> GSPlayerIntent:
 	var intent := GSPlayerIntent.new()
 	intent.tick = tick
 
-	intent.move = Vector2(
-		_strength(move_right) - _strength(move_left),
-		_strength(move_forward) - _strength(move_back)
-	)
-
-	var buttons := 0
-
-	if _pressed(jump):
-		buttons |= GSPlayerIntent.Btn.JUMP
-
-	if _pressed(crouch):
-		buttons |= GSPlayerIntent.Btn.CROUCH
-
-	if _pressed(sprint):
-		buttons |= GSPlayerIntent.Btn.SPRINT
-
-	if _pressed(aim):
-		buttons |= GSPlayerIntent.Btn.ZOOM
-
-	if _pressed(attack):
-		buttons |= GSPlayerIntent.Btn.ATTACK
-
-	if _pressed(use_action):
-		buttons |= GSPlayerIntent.Btn.USE
-
-	if _pressed(swap_shoulder):
-		buttons |= GSPlayerIntent.Btn.ABILITY_3
-
-	intent.buttons = buttons
-	intent.diff_from(_last_buttons)
-	_last_buttons = buttons
-
-	# Mouse deltas accumulate between ticks and are consumed whole. Reading
-	# `relative` inside the tick instead would drop every event that arrived in a frame
-	# the tick did not land on, which is most of them at a high frame rate.
-	var look := _mouse * mouse_sensitivity
-	_mouse = Vector2.ZERO
-
-	var stick := Vector2(
-		_strength(look_right) - _strength(look_left),
-		_strength(look_down) - _strength(look_up)
-	)
-
-	look += stick * stick_sensitivity * delta
-
-	if invert_pitch:
-		look.y = -look.y
-
-	intent.look = look
+	var native := GSFpsSampler.simulation()
+	if native != null:
+		native.sample_tps(self, intent, delta)
 	return intent
 
 
-## An action's strength, or zero for one this project has not defined.
-## Guarded because Input.get_action_strength errors on a missing action, three times per tick per player;
-## warned once each.
-func _strength(action: StringName) -> float:
-	if not InputMap.has_action(action):
-		_note_missing(action)
-		return 0.0
-
-	return Input.get_action_strength(action)
-
-
-func _pressed(action: StringName) -> bool:
-	if not InputMap.has_action(action):
-		_note_missing(action)
-		return false
-
-	return Input.is_action_pressed(action)
-
-
+## Asking for a missing action is an engine error every tick, so it reads as released and is logged once.
 func _note_missing(action: StringName) -> void:
 	if _missing.has(action):
 		return
