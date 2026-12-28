@@ -80,38 +80,9 @@ func set_fade_mask(mask: int) -> void:
 ## Places the rig from a state. Called once a frame, not once a tick: the camera is
 ## presentation and a camera moved only on ticks judders.
 func follow(state: GSTpsState, feet: Vector3, delta: float) -> void:
-	if state == null or arm == null:
-		return
-
-	var wanted := feet + Vector3.UP * tunables.camera_height
-	var factor := GSTpsTunables.smoothing(tunables.camera_lag, delta)
-
-	global_position = global_position.lerp(wanted, factor) if tunables.camera_lag > 0.0 else wanted
-
-	# Angles are NOT smoothed. A camera that lags behind the mouse is a camera that
-	# feels broken, and no amount of tuning makes it feel otherwise — the smoothing is
-	# for the position, which the character drags around.
-	rotation.y = state.yaw
-	arm.rotation.x = state.pitch
-
-	_blend_aim(state, delta)
-
-
-func _blend_aim(state: GSTpsState, delta: float) -> void:
-	var target := 1.0 if state.aiming else 0.0
-	_aim = lerpf(_aim, target, GSTpsTunables.smoothing(tunables.aim_blend, delta))
-
-	arm.spring_length = lerpf(tunables.camera_distance, tunables.aim_distance, _aim)
-
-	var shoulder := lerpf(
-		tunables.shoulder_offset, tunables.aim_shoulder_offset, _aim
-	) * float(signi(state.shoulder) if state.shoulder != 0 else 1)
-
-	arm.side_offset = shoulder
-	arm.place(delta)
-
-	if camera != null:
-		camera.fov = lerpf(_base_fov, _base_fov * tunables.aim_fov_scale, _aim)
+	var native := GSTpsMotor.simulation()
+	if native != null:
+		native.follow(self, state, feet, delta)
 
 
 ## Keeps the arm from colliding with, and the fade from fading, the player it is attached to.

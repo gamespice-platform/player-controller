@@ -67,28 +67,16 @@ func _apply_intent(intent: GSPlayerIntent, delta: float) -> void:
 	if body == null:
 		return
 
-	if intent != null:
-		# The look delta is applied here rather than by a sampler, so that a replayed
-		# command produces the same camera angles as the live one did. See the note on
-		# rewinds in GSTpsState.
-		GSTpsMotor.look(state, intent.look, tunables)
-
-		if intent.just_pressed(GSPlayerIntent.Btn.ABILITY_3) and rig != null:
-			rig.swap_shoulder(state)
-
-	var on_floor := body.is_on_floor()
-	body.velocity = GSTpsMotor.step(state, intent, tunables, delta, on_floor)
-	body.move_and_slide()
-	state.velocity = body.velocity
-
-	var grounded := body.is_on_floor()
-
+	# The look is applied in the tick, not by a sampler, so a replayed command turns the camera as the live one did.
+	var native := GSTpsMotor.simulation()
+	if native == null:
+		return
+	if intent != null and rig != null and intent.just_pressed(GSPlayerIntent.Btn.ABILITY_3):
+		rig.swap_shoulder(state)
+	var grounded: bool = native.tick(body, state, intent, tunables, delta, rotate_body)
 	if grounded != _was_on_floor:
 		_was_on_floor = grounded
 		grounded_changed.emit(grounded)
-
-	if rotate_body:
-		body.rotation.y = state.facing
 
 
 # The GSPlayerController contract

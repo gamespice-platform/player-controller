@@ -5,6 +5,9 @@ extends RefCounted
 ## Simpler than GameSpice Player Controller's motor: Godot's move_and_slide resolves collisions, so it is deterministic
 ## only given the same collision results (fine for replay, not bit-exact rewind against a server).
 
+static var _native: RefCounted = null
+
+
 ## One tick. Mutates [param state] and returns the velocity to move with.
 static func step(
 	state: GSTpsState,
@@ -13,157 +16,8 @@ static func step(
 	delta: float,
 	on_floor: bool
 ) -> Vector3:
-	if state == null or tunables == null:
-		return Vector3.ZERO
-
-	var move := intent.move if intent != null else Vector2.ZERO
-	var buttons := intent.buttons if intent != null else 0
-
-	state.running = (buttons & GSPlayerIntent.Btn.SPRINT) != 0
-	state.crouched = (buttons & GSPlayerIntent.Btn.CROUCH) != 0
-	state.aiming = (buttons & GSPlayerIntent.Btn.ZOOM) != 0
-
-	_update_ground(state, tunables, delta, on_floor)
-	_update_jump_buffer(state, intent, tunables, delta)
-
-	var wish := _wish_direction(state, move)
-	var target_speed := tunables.speed_for(state.running, state.crouched) * wish.length()
-
-	_accelerate(state, tunables, wish.normalized(), target_speed, delta)
-	_apply_jump(state, tunables)
-
-	if not state.on_floor:
-		state.velocity.y -= tunables.gravity * delta
-	elif state.velocity.y <= 0.0:
-		# Not zero: a small downward bias keeps the body pressed onto slopes, and
-		# without it a character walking down a ramp leaves the ground every tick and
-		# the animation state machine sees a stream of tiny falls.
-		state.velocity.y = -2.0
-
-	_turn(state, tunables, wish, delta)
-	return state.velocity
-
-
-## Where the character wants to go, in world terms.
-## Camera-relative always: steering by the character's own facing turns in circles once the camera moves.
-static func _wish_direction(state: GSTpsState, move: Vector2) -> Vector3:
-	if move.is_zero_approx():
-		return Vector3.ZERO
-
-	var clamped := move.limit_length(1.0)
-	var forward := Vector3(-sin(state.yaw), 0.0, -cos(state.yaw))
-	var right := Vector3(cos(state.yaw), 0.0, -sin(state.yaw))
-	return (forward * clamped.y + right * clamped.x)
-
-
-static func _accelerate(
-	state: GSTpsState,
-	tunables: GSTpsTunables,
-	direction: Vector3,
-	target_speed: float,
-	delta: float
-) -> void:
-	var planar := Vector3(state.velocity.x, 0.0, state.velocity.z)
-	var rate := tunables.acceleration if target_speed > 0.0 else tunables.deceleration
-
-	if not state.on_floor:
-		rate *= tunables.air_control
-
-	var target := direction * target_speed
-	var change := target - planar
-	var step_size := rate * delta
-
-	if change.length() <= step_size:
-		planar = target
-	else:
-		planar += change.normalized() * step_size
-
-	state.velocity.x = planar.x
-	state.velocity.z = planar.z
-
-
-static func _update_ground(
-	state: GSTpsState,
-	tunables: GSTpsTunables,
-	delta: float,
-	on_floor: bool
-) -> void:
-	if on_floor:
-		state.on_floor = true
-		state.air_time = 0.0
-		state.air_jumps_used = 0
-		return
-
-	state.air_time += delta
-
-# Coyote window: still "on the floor" for jumping a moment after walking off a ledge.
-	state.on_floor = state.air_time <= tunables.coyote_time
-
-
-static func _update_jump_buffer(
-	state: GSTpsState,
-	intent: GSPlayerIntent,
-	tunables: GSTpsTunables,
-	delta: float
-) -> void:
-	var pressed := intent != null and intent.just_pressed(GSPlayerIntent.Btn.JUMP)
-
-	if pressed:
-		state.jump_buffered = 0.0
-		return
-
-	if state.jump_buffered < 0.0:
-		return
-
-	state.jump_buffered += delta
-
-	if state.jump_buffered > tunables.jump_buffer:
-		state.jump_buffered = -1.0
-
-
-static func _apply_jump(state: GSTpsState, tunables: GSTpsTunables) -> void:
-	if state.jump_buffered < 0.0:
-		return
-
-	if state.on_floor:
-		state.velocity.y = tunables.jump_speed()
-		state.jump_buffered = -1.0
-		state.on_floor = false
-		# Past the coyote window immediately: without this the same buffered press
-		# would still see on_floor next tick and fire a second jump, which presents as
-		# the character occasionally leaping twice as high.
-		state.air_time = tunables.coyote_time + 1.0
-		return
-
-	if state.air_jumps_used < tunables.air_jumps:
-		state.air_jumps_used += 1
-		state.velocity.y = tunables.jump_speed()
-		state.jump_buffered = -1.0
-
-
-static func _turn(
-	state: GSTpsState,
-	tunables: GSTpsTunables,
-	wish: Vector3,
-	delta: float
-) -> void:
-	if tunables.turn_mode == 1 or state.aiming:
-		# Locked to the camera. Aiming forces it regardless of the mode, because a
-		# character aiming at something must be facing it — otherwise the crosshair and
-		# the muzzle point in different directions.
-		state.target_facing = state.yaw
-	elif not wish.is_zero_approx():
-		state.target_facing = atan2(-wish.x, -wish.z)
-
-	# Shortest way round, which is the thing that is wrong when a character spins 350
-	# degrees to turn 10.
-	var difference := wrapf(state.target_facing - state.facing, -PI, PI)
-	var step_size := tunables.turn_speed * delta
-
-	if absf(difference) <= step_size:
-		state.facing = wrapf(state.target_facing, -PI, PI)
-	else:
-		state.facing = wrapf(state.facing + signf(difference) * step_size, -PI, PI)
+	var native := simulation()
+	return native.step(state, intent, tunables, delta, on_floor) if native != null else Vector3.ZERO
 
 
 ## Applies a look delta to the state's camera angles, clamped by the tunables.
@@ -174,12 +28,14 @@ static func look(
 	tunables: GSTpsTunables,
 	sensitivity: float = 1.0
 ) -> void:
-	if state == null:
-		return
+	var native := simulation()
+	if native != null:
+		native.look(state, delta_look, tunables, sensitivity)
 
-	state.yaw = wrapf(state.yaw - delta_look.x * sensitivity, -PI, PI)
-	state.pitch = clampf(
-		state.pitch - delta_look.y * sensitivity,
-		tunables.pitch_min_radians(),
-		tunables.pitch_max_radians()
-	)
+
+## GameSpice Sim's [code]GSSimTps[/code], which runs all of this; one for every player. [code]null[/code] without the
+## library, and then nobody moves.
+static func simulation() -> RefCounted:
+	if _native == null:
+		_native = GSNativeHooks.make(&"GSSimTps", "third-person characters do not move")
+	return _native
