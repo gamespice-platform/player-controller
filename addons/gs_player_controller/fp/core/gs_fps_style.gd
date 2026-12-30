@@ -6,6 +6,8 @@ extends Resource
 ## A transform, not a second system: [method apply_to] derives tunables without mutating the base and [method filter_command] clears forbidden buttons, identically on client and server.
 ## A style must not change mid-run ([GSTimerRun]); the ranking half is [code]GSTimerStyle[/code] in GameSpice Timer.
 
+static var _native: Object = GSNativeHooks.make(&"GSSimFpsStyle", "movement styles block no key")
+
 ## A three-state switch so a style can say "leave it alone" without a second override bool per field.
 enum Toggle {
 	INHERIT,
@@ -161,69 +163,18 @@ func scaled_delta(delta: float) -> float:
 
 ## Writes the key blocks implied by [member key_preset] into the four flags.
 ## Idempotent; [method filter_command] calls it, so a style loaded from JSON with only [code]key_preset[/code] works.
+# native-twin: GSSimFpsStyle.preset
 func apply_key_preset() -> void:
-	match key_preset:
-		KeyPreset.FREE:
-			block_forward = false
-			block_back = false
-			block_left = false
-			block_right = false
-		KeyPreset.FORWARD_ONLY:
-			block_forward = false
-			block_back = true
-			block_left = true
-			block_right = true
-		KeyPreset.SIDEWAYS:
-			block_forward = true
-			block_back = true
-			block_left = false
-			block_right = false
-		KeyPreset.HALF_SIDEWAYS:
-			# Forward and one strafe key. Blocking back is what makes it "half":
-			# the player is committed to a diagonal and steers with the mouse.
-			block_forward = false
-			block_back = true
-			block_left = false
-			block_right = false
-		KeyPreset.BACKWARDS:
-			block_forward = true
-			block_back = false
-			block_left = true
-			block_right = true
-		KeyPreset.CUSTOM:
-			pass
+	_native.preset(self)
 
 
 ## Removes the input this style forbids, in place.
 ## [b]Call on client and server, on the same command, before the motor.[/b] Server-only filtering makes the client predict movement the server then corrects.
 ## Idempotent, because a rewind replays stored commands through it again.
+# native-twin: GSSimFpsStyle.filter
 func filter_command(command: GSFpsCommand) -> void:
-	if command == null:
-		return
-
-	apply_key_preset()
-
-	if block_forward and command.move.y > 0.0:
-		command.move.y = 0.0
-
-	if block_back and command.move.y < 0.0:
-		command.move.y = 0.0
-
-	# x is "strafe right", so left is the negative half.
-	if block_left and command.move.x < 0.0:
-		command.move.x = 0.0
-
-	if block_right and command.move.x > 0.0:
-		command.move.x = 0.0
-
-	if one_strafe_key_only and command.move.x != 0.0 and command.move.y != 0.0:
-		# Keep the strafe. A style called "sideways" that silently preferred the
-		# forward key would let a player hold W+D and get the diagonal it exists to
-		# remove.
-		command.move.y = 0.0
-
-	if block_crouch:
-		command.set_button(GSFpsCommand.BUTTON_CROUCH, false)
+	if command != null:
+		_native.filter(self, command)
 
 
 

@@ -3,8 +3,6 @@
 addons/gs_player_controller/fp/core/gs_fps_lift_cycle.gd::_ease::unported_gdscript	1
 addons/gs_player_controller/fp/core/gs_fps_lift_cycle.gd::fraction::unported_gdscript	10
 addons/gs_player_controller/fp/core/gs_fps_lift_cycle.gd::period::unported_gdscript	1
-addons/gs_player_controller/fp/core/gs_fps_style.gd::apply_key_preset::unported_gdscript	27
-addons/gs_player_controller/fp/core/gs_fps_style.gd::filter_command::unported_gdscript	15
 addons/gs_player_controller/fp/core/gs_fps_tick_events.gd::native_table::unported_gdscript	1
 addons/gs_player_controller/fp/core/gs_fps_tick_events.gd::slots_ready::unported_gdscript	1
 addons/gs_player_controller/fp/core/gs_fps_tunables.gd::height_at::unported_gdscript	1
@@ -34,13 +32,9 @@ addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::_slides_wor
 addons/gs_player_controller/fp/motion/gs_fps_simulator.gd::_told::unported_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_simulator.gd::native_pilot::unported_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_simulator.gd::set_ahead::unported_gdscript	6
-addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::simulate_own_tick::unported_gdscript	6
 addons/gs_player_controller/fp/nodes/gs_fps_controller_batch.gd::refusals::unported_gdscript	11
 addons/gs_player_controller/fp/nodes/gs_fps_roster_rows.gd::_hulls::unported_gdscript	1
 addons/gs_player_controller/fp/nodes/gs_fps_roster_rows.gd::tick::unported_gdscript	20
-addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd::_tell::unported_gdscript	10
 addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd::lane_for::unported_gdscript	4
-addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd::rest::unported_gdscript	9
-addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd::walk::unported_gdscript	14
 addons/gs_player_controller/tp/core/gs_tps_tunables.gd::pitch_max_radians::unported_gdscript	1
 addons/gs_player_controller/tp/core/gs_tps_tunables.gd::pitch_min_radians::unported_gdscript	1

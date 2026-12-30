@@ -440,64 +440,28 @@ func _input(event: InputEvent) -> void:
 		sampler.handle_event(event)
 
 
+# native-twin: GSSimFpsDrive.local
 func _physics_process(delta: float) -> void:
-	if not _started or drive != Drive.LOCAL:
-		return
-
-	# A fixed step accumulated from the frame time, not the frame's own delta: determinism needs a constant step both peers agree on, and a variable one tunes differently on a faster-rendering machine.
-	var step := 1.0 / float(maxi(1, tick_rate))
-	_accumulator += delta
-
-	# Bounded so a frame spike — a shader compile, a level load — does not spend the
-	# next frame simulating a hundred ticks and make the stall worse.
-	var budget := 8
-
-	while _accumulator >= step and budget > 0:
-		_accumulator -= step
-		budget -= 1
-
-		apply_command(sampler.sample(step))
-		simulate_tick(_tick + 1, step)
-
-	if _accumulator >= step:
-		GSLog.debug(
-			CHANNEL,
-			"tick budget exhausted; dropping simulation time",
-			{"dropped": "%.3f s" % _accumulator}  # perf-lint: allow all only on a frame that overran the tick budget
-		)
-		_accumulator = 0.0
+	_driver.local(self, delta)
 
 
+## Says that a frame overran the tick budget and [param seconds] of it were not simulated.
+# hot-script: rules only on a frame that overran the tick budget
+func _dropped_time(seconds: float) -> void:
+	GSLog.debug(CHANNEL, "tick budget exhausted; dropping simulation time", {"dropped": "%.3f s" % seconds})  # perf-lint: allow all only on a frame that overran the tick budget
+
+
+# native-twin: GSSimFpsDrive.drawn
 func _process(delta: float) -> void:
-	if Engine.is_editor_hint() or not _started:
-		return
-
-	if view != null:
-		var drawn := render_state()
-		# The view as of this frame's mouse, not the last tick's: a frame that ran no tick
-		# would otherwise not turn. See [method GSFpsSampler.look_now].
-		if drive == Drive.LOCAL and sampler != null:
-			var look := sampler.look_now()
-			drawn.yaw = look.x
-			drawn.pitch = look.y
-		view.apply(drawn, motor, delta)
+	_driver.drawn(self, delta)
 
 
 
 ## Sets the command the next [method simulate_tick] will use.
 ## Sanitised here so a driver cannot forget: on a server every field arrived from a client.
+# native-twin: GSSimFpsDrive.command
 func apply_command(command: GSFpsCommand) -> void:
-	if command == null:
-		return
-
-	command.sanitise(tunables.pitch_min, tunables.pitch_max)
-
-	# Before the motor, on both machines, in place and idempotent: filtering only on the server makes the client predict movement the server will not produce,
-	# and a replay runs this again over the stored commands.
-	if style != null:
-		style.filter_command(command)
-
-	current_command = command
+	_driver.command(self, command)
 
 
 ## Advances the simulation by one tick.
@@ -545,6 +509,7 @@ func end_tick(tick: int, delta: float) -> void:
 ## Per-phase microseconds of [method simulate_tick] outside the motor, filled only while [member GSFpsMotor.profile] is on: pre (copy, gates), consume+mask, motor, publish, report, signals+stats, post.
 static var phase_us := PackedInt64Array([0, 0, 0, 0, 0, 0, 0, 0])
 static var _glue: Object = GSNativeHooks.make(&"GSSimFpsSettle", "phase times are not kept")
+static var _driver: Object = GSNativeHooks.make(&"GSSimFpsDrive", "a locally driven player does not move")
 ## Fills [member phase_us] without [member GSFpsMotor.profile], which also turns the native motor off: the phases of the rows the script loops take. The native ones stay native ([member GSFpsControllerBatch.native_timers]).
 static var phase_timers := false
 const WALK_PATH := "res://addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd"

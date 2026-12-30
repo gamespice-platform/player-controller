@@ -32,6 +32,9 @@ static var enabled: bool = true
 static var walked: int = 0
 static var own_ticks: int = 0
 
+static var _driver: Object = GSNativeHooks.make(&"GSSimFpsDrive", "a player's ticks do not run")
+## The one motor script the batch stands in for.
+var _motor_script: Script = GSFpsMotor
 var _motors := GSFpsMotorBatch.new()
 var _events := GSFpsTickEvents.new()
 ## Controller instance id -> its lane; null for one whose script keeps its own tick.
@@ -56,23 +59,9 @@ func tick(controller: GSFpsController, tick_number: int, delta: float) -> bool:
 
 
 ## [method tick] without the fallback (API 86): false, and nothing happened, when this tick is the controller's own to run.
-# hot-script: picks the lane and runs the game's hooks and signals; GSSimRosterTick.walk_row runs the tick
+# native-twin: GSSimFpsDrive.walk
 func walk(controller: GSFpsController, tick_number: int, delta: float) -> bool:
-	if (_busy or not enabled or not _available or delta <= 0.0 or GSFpsMotor.profile
-			or controller.event_rows != null or not controller._started
-			or controller.drive == GSFpsController.Drive.REMOTE or controller.motor.get_script() != GSFpsMotor):
-		return false
-	var lane := lane_for(controller)
-	if lane == null:
-		return false
-	_busy = true
-	if lane.hooked:
-		controller._on_pre_simulate(tick_number, delta)
-	# After the hook: it may have moved what the motor stands on.
-	var _started := _motors.start(delta)
-	_tell(controller, lane, lane.tick_one(_motors, tick_number, _events, delta), tick_number, delta)
-	_busy = false
-	return true
+	return _driver.walk(self, controller, tick_number, delta)
 
 
 ## The lane of [param controller], opened on its first tick; null when its script keeps its own tick (API 88).
@@ -84,33 +73,11 @@ func lane_for(controller: GSFpsController) -> Batch:
 	return _lanes[id]
 
 
-## A walked tick's edges, hooks and [signal GSFpsController.simulated], in [method GSFpsController.simulate_tick]'s order.
-# hot-script: signals and hooks that scripts listen to; moved out of tick unchanged
-func _tell(controller: GSFpsController, lane: Batch, ticked: bool, tick_number: int, delta: float) -> void:
-	walked += 1
-	if _events.row_count > 0:
-		if lane.hooked:
-			_events.side[0] &= ~GSFpsTickEvents.SIDE_SIMULATED
-		var _count := lane.dispatch(_events)
-	elif ticked and not lane.hooked:
-		controller.simulated.emit(tick_number, controller.state)
-	if lane.hooked:
-		controller._on_post_simulate(tick_number, delta)
-		controller.simulated.emit(tick_number, controller.state)
-
-
 ## The script's part of a row [code]GSSimRosterLanes.run[/code] does not end (API 88): [param took] is
 ## [code]walk_row[/code]'s answer, -1 for a controller that keeps its own tick. The batch is left started and empty.
+# native-twin: GSSimFpsDrive.rest
 func rest(controller: GSFpsController, took: int, tick_number: int, delta: float) -> void:
-	if took < 0:
-		_busy = false
-		var _walked := tick(controller, tick_number, delta)
-		_busy = true
-	else:
-		var lane := lane_for(controller)
-		var ticked := took & Batch.LANE_ENDED != 0 or lane.tick_rest(_motors, tick_number, _events, delta, took, false)
-		_tell(controller, lane, ticked, tick_number, delta)
-	var _started := _motors.start(delta)
+	_driver.rest(self, controller, took, tick_number, delta)
 
 
 func _own_tick(controller: GSFpsController, tick_number: int, delta: float) -> bool:

@@ -249,8 +249,6 @@ addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::_descendant_ref::hot_
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::_gate_abilities::hot_gdscript	1
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::_input::hot_gdscript	4
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::_lap_ctrl::hot_gdscript	3
-addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::_physics_process::hot_gdscript	17
-addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::_process::hot_gdscript	9
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::_publish::hot_gdscript	1
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::_read_pitch::hot_gdscript	1
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::_read_transform::hot_gdscript	1
@@ -263,7 +261,6 @@ addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::_write_angles::hot_gd
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::_write_transform::hot_gdscript	1
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::_write_velocity::hot_gdscript	1
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::add_modifier::hot_gdscript	1
-addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::apply_command::hot_gdscript	6
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::begin_replay::hot_gdscript	1
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::begin_tick::hot_gdscript	5
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::end_replay::hot_gdscript	1
