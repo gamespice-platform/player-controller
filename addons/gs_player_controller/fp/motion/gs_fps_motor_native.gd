@@ -373,7 +373,7 @@ func _rest_ground_unmoved() -> bool:
 var batch_body: Object = null
 var batch_tun := PackedFloat64Array()
 ## The clocks and cooldowns of the prepared tick left to GameSpice Sim's row (bit 0), the tick having begun on the ground
-## (bit 1): a fourth meta value for [code]GSSimMotorBatch.run_rows[/code]. Every end but [method batch_apply] runs them here.
+## (bit 1): a fourth meta value for [code]GSSimMotorBatch.run_rows[/code]. Every end but [method batch_apply_cols] runs them here.
 var batch_clocks: int = 0
 ## The row GameSpice Sim's batch keeps for this motor across ticks (API 49): its slot in [member batch_slot_owner]
 ## ([code]GSSimMotorBatch[/code]), -1 when none; [GSFpsMotorBatch] makes it and the motor gives it back when freed. The
@@ -430,18 +430,8 @@ func _notification(what: int) -> void:
 			batch_slot_state.batch_sink = null
 
 
-## Ends a [constant BATCH_READY] tick with the batch's answer, the 45 values at [param at] in [param out].
-func batch_apply(state: GSFpsState, command: GSFpsCommand, out: PackedFloat64Array, at: int) -> void:
-	batch_clocks = 0
-	_crouch_pending = false
-	body.native_batch_done(int(out[at + 20]), int(out[at + 21]), int(out[at + 22]))
-	_native_full_apply(state, out, at)
-	state.previous_buttons = command.buttons
-	body.end_tick()
-
-
-## [method batch_apply] for a row of [code]GSSimMotorBatch.run_cols[/code]: [param cols] is the state's columns the batch
-## wrote, the answer's position to wall normal and the previous buttons in them as [method batch_apply] writes them; the
+## Ends a [constant BATCH_READY] tick with the batch's answer: [param cols] is the state's columns the batch
+## wrote, the answer's position to wall normal and the previous buttons in them; the
 ## rest of the answer (flags, counters, the view turn) is read from the 45 values at [param at] in [param out].
 func batch_apply_cols(
 	state: GSFpsState, command: GSFpsCommand, cols: PackedFloat64Array, out: PackedFloat64Array, at: int

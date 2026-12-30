@@ -7,7 +7,6 @@ const _Cols := preload("../core/gs_fps_state_columns.gd")
 ## The game first [method add]s every player in roster order (each motor runs the part of its tick no other player can change), then in the same order [method finish]es one, does its own work for that player and goes on. A run is the consecutive rows GameSpice Sim can tick; it is ticked when its first row is finished, each row seeing the earlier ones where they came to rest, as the players' ticks one after another do. A player that ends its tick elsewhere (a teleport, a death) takes the rows after it back ([method moved_after]); they run again. The answers are [method GSFpsMotor.simulate]'s to the bit.
 
 const NATIVE_CLASS := &"GSSimMotorBatch"
-const _IN := 55
 const _OUT := 45
 ## Values per row of [code]GSSimMotorBatch.run_slots[/code]'s answer: the 45, then the row's new state columns (API 49).
 const _SLOT := _OUT + _Cols.STRIDE
@@ -20,11 +19,7 @@ const ROSTER_BEFORE := 4
 ## Values per row beside the state's columns where the batch hands GameSpice Sim the columns themselves (API 37).
 const COLS_EXTRA := 27
 
-## Whether the rows go to GameSpice Sim as each state's columns ([code]GSSimMotorBatch.run_cols[/code]: no per-field copy in or
-## out of a 55-value row) when the library has it; off fills the rows field by field as before. Same bits either way
-##. On by default; a game's operator switch may turn it off. Read at [method start].
-static var native_cols: bool = true
-## Whether, on [member native_cols], GameSpice Sim also keeps each motor's rest stamp and decides its reuse, and keeps
+## Whether GameSpice Sim also keeps each motor's rest stamp and decides its reuse, and keeps
 ## each player's state columns in a row of its own across ticks ([code]GSSimMotorBatch.run_slots[/code], API 49): a
 ## state's columns are sent again only when a script write marked them ([member GSFpsState.batch_dirty]), and no
 ## columns are copied in or out per tick but the answer. Same bits either way. On by
@@ -62,7 +57,7 @@ var rows: int = 0
 var runs: int = 0
 var retakes: int = 0
 var stale: int = 0
-## Of [member runs], the ones that handed GameSpice Sim the states' columns ([member native_cols]).
+## Of [member runs], the ones that handed GameSpice Sim the states' columns.
 var cols_runs: int = 0
 ## Of [member cols_runs], the ones GameSpice Sim kept the rest stamps and the columns in ([member native_state]).
 var state_runs: int = 0
@@ -87,7 +82,6 @@ var _meta_len: int = 3
 ## Whether the library has [code]run_cols[/code], and whether this loop uses it.
 static var _flags: Object = GSNativeHooks.make(&"GSSimFpsSettle", "player moves are not batched")
 var _cols_ok := false
-var _use_cols := false
 ## Whether the library has [code]run_slots[/code], and whether this loop uses it.
 var _states_ok := false
 var _crouch_ok := false
@@ -117,8 +111,7 @@ var _stage := PackedByteArray()
 ## Each row's tick length ([method add]'s delta, else [method start]'s).
 var _deltas := PackedFloat64Array()
 var _meta := PackedInt64Array()
-var _in := PackedFloat64Array()
-## On [member _use_cols]: the [constant COLS_EXTRA] values beside each row's columns and a whole row for
+## The [constant COLS_EXTRA] values beside each row's columns and a whole row for
 ## [method GSFpsMotor.batch_refill]; without [member _use_states] also each row's state columns and the ones answered.
 var _extra := PackedFloat64Array()
 var _cols: Array = []  # perf-lint: allow untyped_array handed to GSSimMotorBatch as is: the native run takes plain Arrays
@@ -173,7 +166,7 @@ func start(delta: float) -> bool:
 	if _native_rows == null:
 		return false
 	if _native == null:
-		if delta <= 0.0 or not ClassDB.class_exists(NATIVE_CLASS):
+		if delta <= 0.0 or not ClassDB.class_has_method(NATIVE_CLASS, &"run_cols"):
 			return false
 		_native = ClassDB.instantiate(NATIVE_CLASS)
 		_take_native()
@@ -216,10 +209,7 @@ func add(motor: GSFpsMotor, state: GSFpsState, command: GSFpsCommand, delta: flo
 	var before_slot := -1
 	if motor.batch_states and _before_ok and motor.batch_events_allowed and GSFpsTickEvents.native_slots:
 		before_slot = _push_before(motor, state)
-	if _use_cols:
-		stage = motor.batch_prepare(state, command, _deltas[row], _extra, _meta, row, _meta_len, COLS_EXTRA)
-	else:
-		stage = motor.batch_prepare(state, command, _deltas[row], _in, _meta, row, _meta_len)
+	stage = motor.batch_prepare(state, command, _deltas[row], _extra, _meta, row, _meta_len)
 	_stage[row] = stage
 	if stage == GSFpsMotor.BATCH_READY:
 		if motor.batch_states:
@@ -229,7 +219,7 @@ func add(motor: GSFpsMotor, state: GSFpsState, command: GSFpsCommand, delta: flo
 			motor.batch_before = before_slot >= 0 and unmarked + _made == kept
 		elif _use_states:
 			_slots[row] = -1
-		elif _use_cols:
+		else:
 			_cols[row] = state._f
 		_bodies[row] = motor.batch_body
 		_tuns[row] = motor.batch_tun
@@ -249,7 +239,6 @@ func _grow(n: int) -> void:
 	_stage.resize(n)
 	_deltas.resize(n)
 	_meta.resize(n * _meta_len)
-	_in.resize(n * _IN)
 	_cols.resize(n)
 	_cols_new.resize(n)
 	_slots.resize(n)

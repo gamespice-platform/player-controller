@@ -57,10 +57,10 @@ const BATCH_DEFER := 1
 const BATCH_READY := 2
 
 
-## The start of [method simulate] for a tick that may run in GameSpice Sim's batch with other players' ([GSFpsMotorBatch]): everything before the first world query that depends on another player. On [constant BATCH_READY] row [param row] of [param input] (55 values) and [param meta] ([param meta_len] values, 3 or 4) is filled and [method batch_apply] ends the tick; on [constant BATCH_DEFER] [method batch_resume] does, the same way [method simulate] would have. With 4 the row may leave the clocks to GameSpice Sim ([member batch_clocks], API 31). With [param row_len] 27 the row holds only the values that are not the state's columns, for [code]GSSimMotorBatch.run_cols[/code], which takes the columns themselves, and [method batch_apply_cols] ends the tick (API 37).
+## The start of [method simulate] for a tick that may run in GameSpice Sim's batch with other players' ([GSFpsMotorBatch]): everything before the first world query that depends on another player. On [constant BATCH_READY] row [param row] of [param input] ([constant GSFpsMotorBatch.COLS_EXTRA] values, those that are not the state's columns) and [param meta] ([param meta_len] values, 3 or 4) is filled and [method batch_apply_cols] ends the tick; on [constant BATCH_DEFER] [method batch_resume] does, the same way [method simulate] would have. With 4 the row may leave the clocks to GameSpice Sim ([member batch_clocks], API 31).
 func batch_prepare(
 	state: GSFpsState, command: GSFpsCommand, delta: float, input: PackedFloat64Array, meta: PackedInt64Array, row: int,
-	meta_len: int = 3, row_len: int = 55
+	meta_len: int = 3
 ) -> int:
 	body.begin_tick()
 	batch_clocks = 0
@@ -75,17 +75,17 @@ func batch_prepare(
 			body.end_tick()
 			return BATCH_DONE
 		if batch_tun_custom:
-			return _batch_custom(state, command, delta, input, meta, row, meta_len, row_len)
+			return _batch_custom(state, command, delta, input, meta, row, meta_len)
 	if profile:
 		_lap(0)
 	var y_before_crouch := state._f[1]
 	# A row of run_states may leave the crouch to GameSpice Sim (row bit ROW_CROUCH, API 48). A stand-up under hulls waits for the player's turn.
-	_crouch_pending = (batch_crouch and batch_states and row_len != 55 or GSFpsHullBody.stand_bit != 0 and state.crouch_fraction > 0.0) and not profile
+	_crouch_pending = (batch_crouch and batch_states or GSFpsHullBody.stand_bit != 0 and state.crouch_fraction > 0.0) and not profile
 	if not _crouch_pending:
 		_update_crouch(state, command, delta)
 	if profile:
 		_lap(1)
-	if profile or _crouch_pending and not (batch_crouch and batch_states and row_len != 55):
+	if profile or _crouch_pending and not (batch_crouch and batch_states):
 		return _batch_defer(state, command, delta)
 	var tick_tun := _native_tick_tun(state)
 	if tick_tun.is_empty():
@@ -97,20 +97,17 @@ func batch_prepare(
 	if meta_len > 3:
 		meta[at + 3] = batch_clocks
 	batch_tun = _native_full_tun(tick_tun)
-	if row_len == 55:
-		_fill_full_in(state, command, delta, input, row * 55)
-	else:
-		_fill_full_extra(state, command, delta, input, row * row_len - 12, batch_states)
-		# The row's columns are then the ones the controller's tick-end compares with, so the batch may say what changed.
-		var at13 := row * row_len + 1
-		if _crouch_pending:
-			input[at13] = int(input[at13]) | ROW_CROUCH | GSFpsHullBody.stand_bit
-		# The native crouch's events compare with the columns before it; a script crouch must not have moved the player.
-		if (
-			batch_states and batch_events_allowed and batch_clocks != 0
-			and (_crouch_pending or state._f[1] == y_before_crouch) and GSFpsMotorBatch.native_events
-		):
-			input[at13] = int(input[at13]) | ROW_EVENTS
+	_fill_full_extra(state, command, delta, input, row * GSFpsMotorBatch.COLS_EXTRA - 12, batch_states)
+	# The row's columns are then the ones the controller's tick-end compares with, so the batch may say what changed.
+	var at13 := row * GSFpsMotorBatch.COLS_EXTRA + 1
+	if _crouch_pending:
+		input[at13] = int(input[at13]) | ROW_CROUCH | GSFpsHullBody.stand_bit
+	# The native crouch's events compare with the columns before it; a script crouch must not have moved the player.
+	if (
+		batch_states and batch_events_allowed and batch_clocks != 0
+		and (_crouch_pending or state._f[1] == y_before_crouch) and GSFpsMotorBatch.native_events
+	):
+		input[at13] = int(input[at13]) | ROW_EVENTS
 	return BATCH_READY
 
 
@@ -119,7 +116,7 @@ func batch_prepare(
 ## as [method simulate] would, else in script.
 func _batch_custom(
 	state: GSFpsState, command: GSFpsCommand, delta: float, input: PackedFloat64Array, meta: PackedInt64Array, row: int,
-	meta_len: int, row_len: int
+	meta_len: int
 ) -> int:
 	var at := row * meta_len
 	batch_body = body.native_batch(meta, at)
@@ -135,10 +132,7 @@ func _batch_custom(
 	custom_native_ticks += 1
 	if meta_len > 3:
 		meta[at + 3] = 0
-	if row_len == 55:
-		_fill_full_in(state, command, delta, input, row * 55)
-	else:
-		_fill_full_extra(state, command, delta, input, row * row_len - 12, batch_states)
+	_fill_full_extra(state, command, delta, input, row * GSFpsMotorBatch.COLS_EXTRA - 12, batch_states)
 	return BATCH_READY
 
 

@@ -1,6 +1,6 @@
 extends "res://examples/motor_bench.gd"
 
-## Micro-benchmark of the players' loop a dedicated server runs with [GSFpsMotorBatch] (game-fatal-contact's `_tick_players_batched`): N controllers in a collision world, their hulls in gs-sim's hull world, each tick begin_tick and add for every player, then finish and end_tick for every player. Prints microseconds per player per tick for each of the four steps, and a digest of every tick's states: one build prints one digest, and a change that keeps results identical prints the digest the tree before it printed. Also runs the one-by-one loop ([method GSFpsController.simulate_tick]) and says whether it ends in the same states. With no gs-sim library it says so and exits 0. Run: [code]godot --headless --path . res://examples/motor_batch_bench.tscn [-- --n=32 --ticks=1000 --rows][/code] (--rows: the batch over 55-value rows, not the states' columns; --phases: begin_tick and end_tick split by phase; --events: the controllers' edges go to an event table, as a server's players' do)
+## Micro-benchmark of the players' loop a dedicated server runs with [GSFpsMotorBatch] (game-fatal-contact's `_tick_players_batched`): N controllers in a collision world, their hulls in gs-sim's hull world, each tick begin_tick and add for every player, then finish and end_tick for every player. Prints microseconds per player per tick for each of the four steps, and a digest of every tick's states: one build prints one digest, and a change that keeps results identical prints the digest the tree before it printed. Also runs the one-by-one loop ([method GSFpsController.simulate_tick]) and says whether it ends in the same states. With no gs-sim library it says so and exits 0. Run: [code]godot --headless --path . res://examples/motor_batch_bench.tscn [-- --n=32 --ticks=1000][/code] (--phases: begin_tick and end_tick split by phase; --events: the controllers' edges go to an event table, as a server's players' do)
 
 
 ## A controller whose physics body is wrapped in a hull body, as game-fatal-contact's players are (FcSolidBody).
@@ -162,8 +162,6 @@ func _batched_tick(
 
 
 func _run() -> void:
-	# --rows: the batch over 55-value rows (GSFpsMotorBatch.native_cols off), for a before and after in one session.
-	GSFpsMotorBatch.native_cols = not ("--rows" in OS.get_cmdline_user_args())
 	# --no-events: the controller compares every change in script (GSFpsMotorBatch.native_events off), the level-41 loop.
 	GSFpsMotorBatch.native_events = not ("--no-events" in OS.get_cmdline_user_args())
 	# --no-crouch: the batch's crouch runs in script at add (GSFpsMotorBatch.native_crouch off), the level-42 loop.
@@ -176,8 +174,8 @@ func _run() -> void:
 	GSFpsMotorBatch.steady_rows = not ("--no-steady" in OS.get_cmdline_user_args())
 	# --no-body: a steady row's body tick is opened and closed in script (GSFpsMotorBatch.native_body off).
 	GSFpsMotorBatch.native_body = not ("--no-body" in OS.get_cmdline_user_args())
-	print("motor batch bench: n=%d ticks=%d columns=%s events=%s crouch=%s fill=%s finish=%s steady=%s body=%s" % [
-		_n, _ticks, GSFpsMotorBatch.native_cols, GSFpsMotorBatch.native_events, GSFpsMotorBatch.native_crouch,
+	print("motor batch bench: n=%d ticks=%d events=%s crouch=%s fill=%s finish=%s steady=%s body=%s" % [
+		_n, _ticks, GSFpsMotorBatch.native_events, GSFpsMotorBatch.native_crouch,
 		GSFpsMotorBatch.native_fill, GSFpsMotorBatch.native_finish, GSFpsMotorBatch.steady_rows,
 		GSFpsMotorBatch.native_body])
 	if not GSFpsPhysicsBody.native_available() or not GSFpsMotorBatch.available() or not ClassDB.class_exists(&"GSSimHullWorld"):
