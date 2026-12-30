@@ -85,73 +85,10 @@ func hold(button: int, pressed: bool) -> void:
 		_held &= ~button
 
 
+# native-twin: GSSimSampler.handle_touch_event
 func handle_event(event: InputEvent) -> void:
-	if suspended:
-		return
-
-	if event is InputEventScreenTouch:
-		_handle_touch(event as InputEventScreenTouch)
-	elif event is InputEventScreenDrag:
-		_handle_drag(event as InputEventScreenDrag)
-	else:
-		# A tablet with a keyboard, or a desktop build under test. Falling through
-		# means one sampler covers both rather than the game swapping them.
-		super.handle_event(event)
-
-
-func _handle_touch(event: InputEventScreenTouch) -> void:
-	if event.pressed:
-		if ignore_fn.is_valid() and ignore_fn.call(event.position):  # perf-lint: allow dynamic_call the game's injected touch filter
-			return
-		if event.position.x < _screen_width * move_zone:
-			if _move_finger == -1:
-				_move_finger = event.index
-				# The stick is planted where the thumb landed. A fixed position
-				# requires looking at your hand.
-				_move_origin = event.position
-				_move_current = event.position
-		elif _look_finger == -1:
-			_look_finger = event.index
-			_look_last = event.position
-			_look_start = event.position
-			_look_travel = 0.0
-			_look_elapsed = 0.0
-		return
-
-	if event.index == _move_finger:
-		_move_finger = -1
-	elif event.index == _look_finger:
-		# A short, still touch is a tap rather than a drag of zero length.
-		if (
-			tap_button != 0
-			and _look_elapsed <= tap_time
-			and _look_travel <= tap_slop
-		):
-			_tapped |= tap_button
-
-		_look_finger = -1
-
-
-func _handle_drag(event: InputEventScreenDrag) -> void:
-	# A NaN or inf drag would turn yaw and pitch into NaN for good.
-	if not event.position.is_finite() or not event.relative.is_finite():
-		return
-
-	if event.index == _move_finger:
-		_move_current = event.position
-		return
-
-	if event.index != _look_finger:
-		return
-
-	var moved := event.position - _look_last
-	_look_last = event.position
-	_look_travel += moved.length()
-
-	# Routed through the inherited mouse accumulator so a drag and a mouse move go
-	# through exactly one path — including the sensitivity, the inversion and the
-	# pitch clamp, none of which should have a second implementation.
-	_mouse_delta += moved * (look_sensitivity / maxf(0.0001, tunables.mouse_sensitivity))
+	if native_sampler != null:
+		native_sampler.handle_touch_event(self, event, shift_can_stick)
 
 
 func sample(delta: float = 0.0) -> GSFpsCommand:

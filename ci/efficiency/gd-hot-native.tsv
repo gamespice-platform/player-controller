@@ -302,18 +302,10 @@ addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd::_own_tick::hot_gdscr
 addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd::overrides_tick::hot_gdscript	1
 addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd::tick::hot_gdscript	1
 addons/gs_player_controller/fp/nodes/gs_fps_sampler.gd::_apply_sprint_toggle::hot_gdscript	3
-addons/gs_player_controller/fp/nodes/gs_fps_sampler.gd::_is_held_on_shift::hot_gdscript	7
-addons/gs_player_controller/fp/nodes/gs_fps_sampler.gd::_release_shift_key::hot_gdscript	4
-addons/gs_player_controller/fp/nodes/gs_fps_sampler.gd::_says_shift_up::hot_gdscript	5
-addons/gs_player_controller/fp/nodes/gs_fps_sampler.gd::handle_event::hot_gdscript	16
 addons/gs_player_controller/fp/nodes/gs_fps_sampler.gd::look_at_angles::hot_gdscript	3
 addons/gs_player_controller/fp/nodes/gs_fps_sampler.gd::look_now::hot_gdscript	2
 addons/gs_player_controller/fp/nodes/gs_fps_sampler.gd::missing_actions::hot_gdscript	6
-addons/gs_player_controller/fp/nodes/gs_fps_sampler.gd::release_stuck_shift::hot_gdscript	4
 addons/gs_player_controller/fp/nodes/gs_fps_sampler.gd::sample::hot_gdscript	5
-addons/gs_player_controller/fp/nodes/gs_fps_touch_sampler.gd::_handle_drag::hot_gdscript	11
-addons/gs_player_controller/fp/nodes/gs_fps_touch_sampler.gd::_handle_touch::hot_gdscript	25
-addons/gs_player_controller/fp/nodes/gs_fps_touch_sampler.gd::handle_event::hot_gdscript	8
 addons/gs_player_controller/fp/nodes/gs_fps_touch_sampler.gd::hold::hot_gdscript	4
 addons/gs_player_controller/fp/nodes/gs_fps_touch_sampler.gd::sample::hot_gdscript	5
 addons/gs_player_controller/fp/nodes/gs_fps_touch_sampler.gd::set_screen_width::hot_gdscript	1
@@ -361,7 +353,6 @@ addons/gs_player_controller/tp/nodes/gs_tps_camera_rig.gd::follow::hot_gdscript	
 addons/gs_player_controller/tp/nodes/gs_tps_camera_rig.gd::set_active::hot_gdscript	5
 addons/gs_player_controller/tp/nodes/gs_tps_camera_rig.gd::set_fade_mask::hot_gdscript	3
 addons/gs_player_controller/tp/nodes/gs_tps_camera_rig.gd::swap_shoulder::hot_gdscript	2
-addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::_apply_intent::hot_gdscript	12
 addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::_ensure_rig::hot_gdscript	8
 addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::_process::hot_gdscript	3
 addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::_read_pitch::hot_gdscript	1

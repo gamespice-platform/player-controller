@@ -61,22 +61,10 @@ func _process(delta: float) -> void:
 
 # The simulation
 
+# native-twin: GSSimTps.apply
 func _apply_intent(intent: GSPlayerIntent, delta: float) -> void:
-	var body := character_body()
-
-	if body == null:
-		return
-
-	# The look is applied in the tick, not by a sampler, so a replayed command turns the camera as the live one did.
-	var native := GSTpsMotor.native_tps
-	if native == null:
-		return
-	if intent != null and rig != null and intent.just_pressed(GSPlayerIntent.Btn.ABILITY_3):
-		rig.swap_shoulder(state)
-	var grounded: bool = native.tick(body, state, intent, tunables, delta, rotate_body)
-	if grounded != _was_on_floor:
-		_was_on_floor = grounded
-		grounded_changed.emit(grounded)
+	if GSTpsMotor.native_tps != null:
+		GSTpsMotor.native_tps.apply(self, character_body(), intent, delta)
 
 
 # The GSPlayerController contract
