@@ -64,28 +64,19 @@ var rest_memo_hits: int:
 		return _native.rest_memo_hits() if _native != null else 0
 
 
+# native-twin: GSSimBodyTicks.begin_tick
 func begin_tick() -> void:
-	_in_tick = true
-	if _native != null:
-		_native.begin_tick()
+	_ticks.begin_tick(self)
 
 
+# native-twin: GSSimBodyTicks.end_tick
 func end_tick() -> void:
-	_in_tick = false
-	if _native != null:
-		_native.end_tick()
+	_ticks.end_tick(self)
 
 
-## Whether the batch may open this body's tick: 1 yes, 0 no (a subclass overrides one of [constant TICK_METHODS]), -1 not looked up.
-var _opens: int = -1
-
-
+# native-twin: GSSimBodyTicks.native_batch_open
 func native_batch_open(meta: PackedInt64Array, at: int) -> Object:
-	if _in_tick:
-		return null
-	if _opens < 0:
-		_opens = int(_own_ticks(get_script()) == _own_ticks(GSFpsPhysicsBody))
-	return native_batch(meta, at) if _opens == 1 else null
+	return _ticks.native_batch_open(self, meta, at)
 
 
 ## A body over the same physics space (bound to the node this one is), with its masks and

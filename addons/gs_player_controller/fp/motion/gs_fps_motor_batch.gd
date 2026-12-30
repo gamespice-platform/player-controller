@@ -304,10 +304,9 @@ func skip(row: int) -> void:
 
 ## The player of row [param row] ended its tick somewhere else than its motor left it, or died: the rows after it run again.
 ## The game tells the hull world where the player is now.
-# hot-script: notes one number and rolls the native rows back
+# native-twin: GSSimMotorRows.moved_after
 func moved_after(row: int) -> void:
-	_motors[row].batch_moved_loop = _loop
-	_take_back(row + 1)
+	_native_rows.moved_after(self, row)
 
 
 ## Drops what the loop holds (the motors and states of the last tick). The players' resident rows stay: each motor gives

@@ -28,9 +28,6 @@ var _in_tick: bool = false
 var _sent: bool = false
 ## Sent where the native tick reads no list (modes 2 and 3), instead of a new Array a player a tick; never written.
 var _no_hulls: Array = []
-## The [member inner] that [member _opens] was found for, and whether the batch may open this body's tick ([method native_batch_open]).
-var _open_for: GSFpsBody = null
-var _opens: bool = false
 ## GameSpice Sim's sweep over the hulls ([method sweep]).
 var _hull_sweep: RefCounted = GSNativeHooks.make(&"GSSimHullSweep", "players walk through each other")
 
@@ -73,20 +70,14 @@ func set_hull_world(world: Object, slot: int) -> bool:
 	return hull_world != null
 
 
+# native-twin: GSSimBodyTicks.begin_tick
 func begin_tick() -> void:
-	_in_tick = true
-	_gathered = false
-	_sent = false
-	if inner != null:
-		inner.begin_tick()
+	_ticks.begin_tick(self)
 
 
+# native-twin: GSSimBodyTicks.end_tick
 func end_tick() -> void:
-	_in_tick = false
-	_gathered = false
-	_sent = false
-	if inner != null:
-		inner.end_tick()
+	_ticks.end_tick(self)
 
 
 func _sync() -> void:
@@ -198,39 +189,19 @@ func native_tick(
 
 
 ## Only with the hull world, which gathers natively: a script gather stays with [method native_tick].
+# native-twin: GSSimBodyTicks.native_batch
 func native_batch(meta: PackedInt64Array, at: int, hulls_mode: int = 0) -> Object:
-	if inner == null or hulls_mode != 0 or hull_world == null or not _in_tick or _gathered or _sent:
-		return null
-	_sync()
-	return inner.native_batch(meta, at, 3)
+	return _ticks.native_batch(self, meta, at, hulls_mode)
 
 
+# native-twin: GSSimBodyTicks.native_batch_open
 func native_batch_open(meta: PackedInt64Array, at: int) -> Object:
-	if inner == null or hull_world == null or _in_tick or _gathered or _sent:
-		return null
-	if _open_for != inner:
-		_open_for = inner
-		_opens = _stock_ticks()
-	if not _opens:
-		return null
-	_sync()
-	return inner.native_batch(meta, at, 3)
+	return _ticks.native_batch_open(self, meta, at)
 
 
-## Whether neither this body nor [member inner] overrides a method a tick opened by the batch leaves out: a game's override wins.
-func _stock_ticks() -> bool:
-	var stock := _stock_inner()
-	if stock == null:
-		return false
-	return _own_ticks(get_script()) == _own_ticks(GSFpsHullBody) and _own_ticks(inner.get_script()) == _own_ticks(stock)
-
-
+# native-twin: GSSimBodyTicks.native_batch_done
 func native_batch_done(touches: int, blocks: int, stops: int) -> void:
-	_sent = _in_tick
-	world_touches += touches
-	hull_blocks += blocks
-	hull_stops += stops
-	inner.native_batch_done(touches, blocks, stops)
+	_ticks.native_batch_done(self, touches, blocks, stops)
 
 
 func overlaps(at: Vector3, height: float, radius: float) -> bool:

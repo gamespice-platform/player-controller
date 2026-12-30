@@ -99,16 +99,14 @@ func ramp_height(index: int, at: Vector3) -> float:
 var _in_tick: bool = false
 
 
+# native-twin: GSSimBodyTicks.begin_tick
 func begin_tick() -> void:
-	_in_tick = true
-	if _native != null:
-		_native.begin_tick()
+	_ticks.begin_tick(self)
 
 
+# native-twin: GSSimBodyTicks.end_tick
 func end_tick() -> void:
-	_in_tick = false
-	if _native != null:
-		_native.end_tick()
+	_ticks.end_tick(self)
 
 
 # native-twin: GSSimFpsBody.sweep
@@ -264,18 +262,14 @@ func native_tick(
 	return nat.motor_post(state, tun, hulls_mode, hulls, collision_mask, pass_out_mask)
 
 
+# native-twin: GSSimBodyTicks.native_batch
 func native_batch(meta: PackedInt64Array, at: int, hulls_mode: int = 0) -> Object:
-	var nat := _nat()
-	if nat == null or not _send_hull_world(nat, hulls_mode):
-		return null
-	meta[at] = hulls_mode
-	meta[at + 1] = collision_mask
-	meta[at + 2] = pass_out_mask
-	return nat
+	return _ticks.native_batch(self, meta, at, hulls_mode)
 
 
-func native_batch_done(_world_touches: int, _hull_blocks: int, _hull_stops: int) -> void:
-	native_ticks += 1
+# native-twin: GSSimBodyTicks.native_batch_done
+func native_batch_done(touches: int, blocks: int, stops: int) -> void:
+	_ticks.native_batch_done(self, touches, blocks, stops)
 
 
 ## Hands the native body the hull world a mode 3 call gathers from; false when mode 3 has none.

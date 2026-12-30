@@ -5,6 +5,9 @@ extends RefCounted
 ## Not [method PhysicsBody3D.move_and_collide] or [method CharacterBody3D.move_and_slide]: tests need arithmetic without a physics world, a server may run a heightfield, and move_and_slide keeps state a rewind does not restore.
 ## Implementations must be pure: the same query on the same world gives the same answer, or prediction never converges.
 
+## The stock part of a tick around the motor ([method begin_tick], [method native_batch]). GameSpice Sim's batches run it
+## without these methods; a class that overrides one is asked in script.
+static var _ticks: RefCounted = GSNativeHooks.make(&"GSSimBodyTicks", "players do not move")
 ## GameSpice Sim's [code]GSSimFpsSettle[/code], which fills [method _hit_of]'s answer.
 static var _hits: Object = GSNativeHooks.make(&"GSSimFpsSettle", "nothing is hit")
 
@@ -89,15 +92,6 @@ func native_batch(_meta: PackedInt64Array, _at: int, _hulls_mode: int = 0) -> Ob
 ## [method end_tick] do not run in script; API 75), or null when this body's tick must be opened here.
 func native_batch_open(_meta: PackedInt64Array, _at: int) -> Object:
 	return null
-
-
-## What a tick the batch opens does not call, or calls differently ([method native_batch_open]).
-const TICK_METHODS: Array[StringName] = [&"begin_tick", &"end_tick", &"native_batch", &"native_batch_open", &"_sync"]
-
-
-## How many definitions of a tick's methods [param script] and what it extends have: one more for each override.
-static func _own_ticks(script: Script) -> int:
-	return _own_count(script, TICK_METHODS)
 
 
 ## What [method _own_count] answered, by script and method list. Every wrapped body asks, and a script's list is long.
