@@ -3,12 +3,11 @@
 addons/gs_player_controller/core/gs_player_body_rules.gd::apply_exceptions::untyped_array	2
 addons/gs_player_controller/core/gs_player_body_rules.gd::bind_cvars::untyped_array	2
 addons/gs_player_controller/core/gs_player_body_rules.gd::describe::untyped_array	1
-addons/gs_player_controller/core/gs_player_hull_view.gd::<members>::untyped_array	2
+addons/gs_player_controller/core/gs_player_hull_view.gd::<members>::untyped_array	1
 addons/gs_player_controller/core/gs_player_hull_view.gd::around::untyped_array	1
 addons/gs_player_controller/core/gs_player_hull_view.gd::bracket_for::untyped_array	1
-addons/gs_player_controller/core/gs_player_hull_view.gd::record::untyped_array	2
+addons/gs_player_controller/core/gs_player_hull_view.gd::record::untyped_array	1
 addons/gs_player_controller/core/gs_player_hull_view.gd::resolve::untyped_array	1
-addons/gs_player_controller/core/gs_player_hull_view.gd::ring_at::untyped_array	1
 addons/gs_player_controller/core/gs_player_intent.gd::<members>::untyped_array	1
 addons/gs_player_controller/core/gs_player_intent.gd::from_dict::untyped_array	1
 addons/gs_player_controller/core/gs_player_intent.gd::to_dict::alloc	1
@@ -37,7 +36,6 @@ addons/gs_player_controller/fp/motion/gs_fps_hull_body.gd::native_tick::untyped_
 addons/gs_player_controller/fp/motion/gs_fps_ladder_mode.gd::describe::untyped_array	1
 addons/gs_player_controller/fp/motion/gs_fps_motor.gd::describe::untyped_array	1
 addons/gs_player_controller/fp/motion/gs_fps_move_mode.gd::describe::untyped_array	1
-addons/gs_player_controller/fp/motion/gs_fps_physics_body.gd::<members>::untyped_array	1
 addons/gs_player_controller/fp/motion/gs_fps_physics_body.gd::describe::untyped_array	1
 addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::native_slide::untyped_array	1
 addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::native_tick::untyped_array	1
