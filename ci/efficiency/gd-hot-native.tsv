@@ -163,14 +163,14 @@ addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::_grow::hot_gdscript
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::_run::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::_take_back::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::_take_native::hot_gdscript	9
-addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::add::hot_gdscript	41
+addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::add::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::answered::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::finish::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::native::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::post_row::hot_gdscript	18
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::ready_to::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::reserve::hot_gdscript	2
-addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::roster_flags::hot_gdscript	4
+addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::roster_flags::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::run_ahead::hot_gdscript	2
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::skip::hot_gdscript	5
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::told::hot_gdscript	1

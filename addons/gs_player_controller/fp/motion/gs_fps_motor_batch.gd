@@ -175,16 +175,7 @@ func start(delta: float) -> bool:
 		_native = ClassDB.instantiate(NATIVE_CLASS)
 		_take_native()
 	_flags.batch_flags(self)
-	_loop_flags = roster_flags()
-	_before_slots = _before_ok and GSFpsTickEvents.native_slots
-	_stride = _SLOT if _use_states and not _use_finish else _OUT
-	_delta = delta
-	_count = 0
-	_out_from = 0
-	_out_to = 0
-	_applied_row = -1
-	_loop += 1
-	_native.begin()
+	_native_rows.begin(self, delta, GSFpsTickEvents.native_slots, Vector2i(_SLOT, _OUT))
 	return true
 
 
@@ -245,10 +236,7 @@ func count_lanes(begun: int, bodies_opened: int, ran: int) -> void:
 
 ## How GameSpice Sim may start and end this loop's steady rows itself (the ROSTER_ bits), -1 when it may not (API 76).
 func roster_flags() -> int:
-	if not (_use_steady and _use_finish and _meta_len == 4):
-		return -1
-	return (ROSTER_OPENS_BODIES if opens_bodies else 0) | (ROSTER_EVENTS if native_events else 0) \
-		| (ROSTER_BEFORE if _before_ok and GSFpsTickEvents.native_slots else 0)
+	return _loop_flags
 
 
 ## Whether row [param row]'s answer is in hand, running the native call for it when it waits unmoved; a row moved since
