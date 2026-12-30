@@ -30,8 +30,6 @@ addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::count_lane::unporte
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::count_lanes::unported_gdscript	7
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::moved_after::unported_gdscript	2
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::start::unported_gdscript	17
-addons/gs_player_controller/fp/motion/gs_fps_motor_steady.gd::_consts_values::unported_gdscript	6
-addons/gs_player_controller/fp/motion/gs_fps_motor_steady.gd::_touches_noclip::unported_gdscript	5
 addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::_slides_world::unported_gdscript	8
 addons/gs_player_controller/fp/motion/gs_fps_simulator.gd::_told::unported_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_simulator.gd::native_pilot::unported_gdscript	1

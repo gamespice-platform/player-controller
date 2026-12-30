@@ -42,7 +42,7 @@ static var native_fill: bool = true
 ## Same bits either way. On by default; the operator switch. Read at [method start].
 static var native_finish: bool = true
 ## Whether, with all of the above, a player whose resident row needs only this tick's command is prepared in one piece
-## ([method GSFpsMotor.batch_steady]) instead of by [method GSFpsMotor.batch_prepare]'s steps. Same bits either way
+## ([code]GSSimMotorRows.add[/code]) instead of by [method GSFpsMotor.batch_prepare]'s steps. Same bits either way
 ##. On by default; the operator switch for it. Read at [method start].
 static var steady_rows: bool = true
 ## Whether, on [member steady_rows], GameSpice Sim also opens and closes a steady row's body tick
@@ -97,7 +97,10 @@ var _stale_ok := false
 var _use_finish := false
 ## Whether this loop tries [member steady_rows].
 var _use_steady := false
-## Resident rows [method _slot_for] made.
+## [method roster_flags] of this loop, and whether a resident row may hold its tick's start.
+var _loop_flags: int = -1
+var _before_slots := false
+## Resident rows made.
 var _made: int = 0
 var _use_states := false
 var _delta: float = 0.0
@@ -134,6 +137,7 @@ var _applied_at: int = 0
 func _init() -> void:
 	if _native_rows != null:
 		_native_rows.setup(GSFpsMotor, _Cols)
+		_native_rows.starts(GSFpsMotor, GSFpsState)
 
 
 ## Whether the loaded GameSpice Sim has the batch.
@@ -171,6 +175,8 @@ func start(delta: float) -> bool:
 		_native = ClassDB.instantiate(NATIVE_CLASS)
 		_take_native()
 	_flags.batch_flags(self)
+	_loop_flags = roster_flags()
+	_before_slots = _before_ok and GSFpsTickEvents.native_slots
 	_stride = _SLOT if _use_states and not _use_finish else _OUT
 	_delta = delta
 	_count = 0
@@ -185,48 +191,7 @@ func start(delta: float) -> bool:
 ## Adds [param motor]'s tick and runs its start; the row to [method finish]. [param delta] above zero is this row's tick
 ## length instead of [method start]'s (a body that sat out ticks makes them up in one, API 26).
 func add(motor: GSFpsMotor, state: GSFpsState, command: GSFpsCommand, delta: float = -1.0) -> int:
-	var row := _count
-	_count += 1
-	if _stage.size() < _count:
-		_grow(_count)
-	_motors[row] = motor
-	_states[row] = state
-	_commands[row] = command
-	_deltas[row] = delta if delta > 0.0 else _delta
-	if _use_steady and motor.batch_steady(state, command, _deltas[row], _extra, _meta, row, _meta_len, _native):
-		steady += 1
-		opened += int(motor._body_waits)
-		_stage[row] = GSFpsMotor.BATCH_READY
-		_slots[row] = motor.batch_slot
-		motor.batch_before = _before_ok and motor.batch_events_allowed and GSFpsTickEvents.native_slots
-		_sent_position[row] = motor.batch_slot_position
-		_sent_velocity[row] = motor.batch_slot_velocity
-		return row
-	var stage: int
-	motor.batch_states = _use_states and motor.batch_motor_state() != null
-	motor.batch_crouch = motor.batch_states and _crouch_ok and native_crouch
-	motor.batch_fill = motor.batch_states and _fill_ok and native_fill
-	var before_slot := -1
-	if motor.batch_states and _before_ok and motor.batch_events_allowed and GSFpsTickEvents.native_slots:
-		before_slot = _push_before(motor, state)
-	stage = motor.batch_prepare(state, command, _deltas[row], _extra, _meta, row, _meta_len)
-	_stage[row] = stage
-	if stage == GSFpsMotor.BATCH_READY:
-		if motor.batch_states:
-			var kept := unmarked + _made
-			_slots[row] = _slot_for(motor, state)
-			# A row made again here, or sent for a write that did not mark it, did not hold the tick's start.
-			motor.batch_before = before_slot >= 0 and unmarked + _made == kept
-		elif _use_states:
-			_slots[row] = -1
-		else:
-			_cols[row] = state._f
-		_bodies[row] = motor.batch_body
-		_tuns[row] = motor.batch_tun
-		var f := state._f
-		_sent_position[row] = Vector3(f[0], f[1], f[2])
-		_sent_velocity[row] = Vector3(f[3], f[4], f[5])
-	return row
+	return _native_rows.add(self, motor, state, command, delta)
 
 
 ## Every per-row array at [param n] rows.
@@ -389,20 +354,6 @@ func _take_native() -> void:
 
 func _take_back(row: int) -> void:
 	_native_rows.take_back(self, row)
-
-
-## Before [method GSFpsMotor.batch_prepare]: [param motor]'s resident row, if it has one in this batch for this state,
-## holds the state as its tick starts (sent now when marked, else as the row's first run or write of the loop finds it);
-## the row, or -1 when it has none ([method _slot_for] makes it after the prepare).
-func _push_before(motor: GSFpsMotor, state: GSFpsState) -> int:
-	return _native_rows.push_before(self, motor, state)
-
-
-## [param motor]'s resident row in this loop's GameSpice Sim batch, made (or made again for another body or state) when
-## it has none, its tunables resent when they changed. A state whose columns moved without a write that marks it is an
-## error: it is printed and the columns sent anyway.
-func _slot_for(motor: GSFpsMotor, state: GSFpsState) -> int:
-	return _native_rows.slot_for(self, motor, state)
 
 
 func _run(row: int) -> void:
