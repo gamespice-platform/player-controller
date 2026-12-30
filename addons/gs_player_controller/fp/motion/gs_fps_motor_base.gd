@@ -40,6 +40,8 @@ var max_speed_scale: float = 1.0
 var surfaces: GSFpsSurfaceSet = null
 ## GameSpice Sim's [code]GSSimFpsSettle[/code]: the motor's per-tick bookkeeping.
 static var _glue: Object = GSNativeHooks.make(&"GSSimFpsSettle", "ground surfaces are not settled")
+## GameSpice Sim's [code]GSSimMotorClocks[/code]: a tick's start (view, clocks, cooldowns, landing crouch press, sprint and stamina).
+static var _clocks: Object = GSNativeHooks.make(&"GSSimMotorClocks", "a player's clocks do not run")
 
 
 ## Maps the collider a ground probe hit to a surface id.

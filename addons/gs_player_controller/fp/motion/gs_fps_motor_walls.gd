@@ -32,11 +32,6 @@ static func wall_heading_of(normal: Vector3) -> int:
 const WALL_RUN_TIME_SLACK := 1e-4
 
 
-## Seconds off the ground before a run may start: a step, kerb or slope bump that flickers the
-## mode to AIR for a tick while walking beside a wall must not attach. A jump sets it to 1000, the
-## clock's cap: [member GSFpsTunables.wall_run_requires_sprint] tells a jumped air by it.
-const WALL_ENTRY_MIN_AIR := 0.08
-
 const WALL_PROBE_STEP := 0.25
 const WALL_PROBE_STANDOFF := 0.12
 const WALL_PROBE_RADIUS := 0.05

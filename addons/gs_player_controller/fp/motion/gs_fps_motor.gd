@@ -1,5 +1,5 @@
 class_name GSFpsMotor
-extends "gs_fps_motor_steady.gd"
+extends "gs_fps_motor_native.gd"
 
 ## The movement simulation. Deterministic, engine-independent, and the only place movement rules live.
 ##
@@ -141,19 +141,8 @@ func _batch_custom(
 ## wrote since stays, as it would have over clocks run at prepare.
 func batch_refill(state: GSFpsState, command: GSFpsCommand, delta: float, input: PackedFloat64Array, row: int) -> void:
 	if batch_clocks != 0:
-		var o := row * 55
-		var now := []  # perf-lint: allow alloc rare path: only when the game moved a player between prepare and run
-		for f: Array in _CLOCK_FIELDS:
-			now.append(state.get(f[0]))
-		for i in _CLOCK_FIELDS.size():
-			state.set(_CLOCK_FIELDS[i][0], type_convert(input[o + _CLOCK_FIELDS[i][1]], typeof(now[i])))
-		var sent := []  # perf-lint: allow alloc rare path: only when the game moved a player between prepare and run
-		for f: Array in _CLOCK_FIELDS:
-			sent.append(state.get(f[0]))
-		_batch_settle(state, command, delta)
-		for i in _CLOCK_FIELDS.size():
-			if now[i] != sent[i]:
-				state.set(_CLOCK_FIELDS[i][0], now[i])
+		_clocks.settle_row(state, command, tunables, delta, batch_clocks == 3, input, row * 55)
+		batch_clocks = 0
 	_fill_full_in(state, command, delta, input, row * 55)
 
 
@@ -180,15 +169,6 @@ func batch_cancel(state: GSFpsState = null, command: GSFpsCommand = null, delta:
 	body.end_tick()
 
 
-## The fields [method _advance_clocks] reads or writes, with their index in [method _fill_full_in]'s row.
-const _CLOCK_FIELDS := [
-	[&"previous_buttons", 19], [&"time_since_jump", 39], [&"time_since_grounded", 40],
-	[&"time_since_jump_pressed", 41], [&"slide_time", 42], [&"slide_cooldown_left", 43],
-	[&"launch_cooldown_left", 44], [&"dash_cooldown_left", 45], [&"wall_run_cooldown_left", 46],
-	[&"wall_run_time", 47], [&"wall_run_spent", 48], [&"wall_jump_count", 49], [&"wall_jumps_in_air", 50],
-]
-
-
 ## Whether this tick's start is [method _batch_head]'s: a plain walker whose effects, noclip and stamina are all no-ops.
 func _clocks_may_wait(state: GSFpsState, command: GSFpsCommand) -> bool:
 	if not perf_caches or profile or not _effects_clean or tunables.stamina_enabled or not state.modifiers.is_empty():
@@ -210,22 +190,14 @@ func _clocks_may_wait(state: GSFpsState, command: GSFpsCommand) -> bool:
 func _batch_head(state: GSFpsState, command: GSFpsCommand) -> void:
 	view_turn = 0.0
 	ticks_simulated += 1
-	state.tick += 1
-	state.yaw = command.yaw
-	state.pitch = clampf(command.pitch, tunables.pitch_min, tunables.pitch_max)
-	var grounded := int(state._f[_Cols.MODE]) == GSFpsState.Mode.GROUND
-	state.ground_ticks = state.ground_ticks + 1 if grounded else 0
-	state.sprinting = _wants_sprint(command)
-	state.stamina = 1.0
-	state.stamina_exhausted = false
-	state.stamina_delay_left = 0.0
+	var grounded: bool = _clocks.begin(state, command, tunables, _effects.deny_move, load_fraction, 0.0, true)
 	_rest_valid = _rest_valid and grounded
 	batch_clocks = 3 if grounded else 1
 
 
 func _batch_settle(state: GSFpsState, command: GSFpsCommand, delta: float) -> void:
 	if batch_clocks != 0:
-		_advance_clocks(state, command, delta, batch_clocks == 3)
+		_clocks.settle(state, command, tunables, delta, batch_clocks == 3)
 		batch_clocks = 0
 
 
@@ -246,14 +218,11 @@ func _simulate_head(
 	view_turn = 0.0
 
 	ticks_simulated += 1
-	state.tick += 1
-
-	# View is authoritative from the command and never integrated locally: a replay
-	# has to reproduce the exact angles the tick was simulated with.
-	state.yaw = command.yaw
-	state.pitch = clampf(command.pitch, tunables.pitch_min, tunables.pitch_max)
-
-	_advance_timers(state, command, delta)
+	# The view is the command's, never integrated here: a replay has to reproduce the exact angles the tick was simulated with.
+	_clocks.begin(state, command, tunables, _effects.deny_move, load_fraction, delta, false)
+	# Without stamina its fields are constants exactly on the wire grid.
+	if tunables.stamina_enabled or not perf_caches:
+		GSFpsNetSync.snap_stamina(state)
 
 	# Before anything reads a scale: the aggregate is what friction, acceleration,
 	# gravity and jumping are all multiplied by this tick.
@@ -314,83 +283,6 @@ func _simulate_tail(state: GSFpsState, command: GSFpsCommand, delta: float, crou
 	if profile:
 		_lap(7)
 	state.previous_buttons = command.buttons
-
-
-func _advance_timers(
-	state: GSFpsState,
-	command: GSFpsCommand,
-	delta: float
-) -> void:
-	var grounded := state.mode == GSFpsState.Mode.GROUND
-	_advance_clocks(state, command, delta, grounded)
-	# Counted in TICKS, not seconds: "jumped on the tick the player landed" is a perfect
-	# bunny-hop, and a seconds counter answers that differently at 64 Hz and 128 Hz.
-	state.ground_ticks = state.ground_ticks + 1 if grounded else 0
-	_tick_stamina(state, command, delta)
-	# Without stamina the fields are written to their constants (1, false, 0) above, which are exactly on the wire grid: packing and unpacking them is the identity.
-	if tunables.stamina_enabled or not perf_caches:
-		GSFpsNetSync.snap_stamina(state)
-
-
-## The clocks, cooldowns, landing crouch press and wall reset of [method _advance_timers]; GameSpice Sim's
-## [code]full::advance_timers[/code] is the same for a batch row. [param grounded]: the tick began on the ground.
-func _advance_clocks(state: GSFpsState, command: GSFpsCommand, delta: float, grounded: bool) -> void:
-	# The state's accessors inlined over its columns (the same float64 values, read and written in the same order): this
-	# runs once a player a tick, and the two dozen getter and setter calls were most of its cost.
-	if grounded and tunables.slide_enabled:
-		_landing_counts_as_crouch_press(state, command)
-	var f := state._f
-	f[_Cols.TIME_SINCE_JUMP] = minf(f[_Cols.TIME_SINCE_JUMP] + delta, TIMER_CAP)
-
-	if grounded:
-		f[_Cols.TIME_SINCE_GROUNDED] = 0.0
-		if tunables.wall_run_enabled or tunables.wall_jump_enabled:
-			# [method _reset_walls], inlined.
-			f[_Cols.WALL_RUN_TIME] = -1.0
-			f[_Cols.WALL_RUN_SPENT] = 0.0
-			f[_Cols.WALL_JUMP_COUNT] = 0.0
-			f[_Cols.WALL_JUMPS_IN_AIR] = 0.0
-	else:
-		f[_Cols.TIME_SINCE_GROUNDED] = minf(f[_Cols.TIME_SINCE_GROUNDED] + delta, TIMER_CAP)
-
-	if ((command.buttons & ~int(f[_Cols.PREVIOUS_BUTTONS])) & GSFpsCommand.BUTTON_JUMP) != 0:
-		f[_Cols.TIME_SINCE_JUMP_PRESSED] = 0.0
-	else:
-		f[_Cols.TIME_SINCE_JUMP_PRESSED] = minf(f[_Cols.TIME_SINCE_JUMP_PRESSED] + delta, TIMER_CAP)
-
-	f[_Cols.SLIDE_COOLDOWN_LEFT] = maxf(f[_Cols.SLIDE_COOLDOWN_LEFT] - delta, 0.0)
-	f[_Cols.LAUNCH_COOLDOWN_LEFT] = maxf(f[_Cols.LAUNCH_COOLDOWN_LEFT] - delta, 0.0)
-	f[_Cols.DASH_COOLDOWN_LEFT] = maxf(f[_Cols.DASH_COOLDOWN_LEFT] - delta, 0.0)
-	f[_Cols.WALL_RUN_COOLDOWN_LEFT] = maxf(f[_Cols.WALL_RUN_COOLDOWN_LEFT] - delta, 0.0)
-	if not state.batch_dirty: state.mark_dirty()
-
-
-## Decides whether this tick sprints and moves stamina. Crouch and walk win over sprint, as in speed_for.
-func _tick_stamina(state: GSFpsState, command: GSFpsCommand, delta: float) -> void:
-	var t := tunables
-	var wants := _wants_sprint(command)
-	if not t.stamina_enabled:
-		state.sprinting = wants
-		state.stamina = 1.0
-		state.stamina_exhausted = false
-		state.stamina_delay_left = 0.0
-		return
-
-	state.sprinting = wants and not state.stamina_exhausted and state.stamina > 0.0
-	if state.sprinting:
-		var load := clampf(load_fraction, 0.0, 1.0)
-		state.stamina -= t.stamina_drain * (1.0 + load * t.sprint_load_drain) * delta
-		if state.stamina <= 0.0:
-			state.stamina = 0.0
-			state.stamina_exhausted = true
-			state.stamina_delay_left = t.stamina_exhaust_delay
-		return
-
-	state.stamina_delay_left = maxf(state.stamina_delay_left - delta, 0.0)
-	if state.stamina_delay_left <= 0.0:
-		state.stamina = minf(state.stamina + t.stamina_recover * delta, 1.0)
-	if state.stamina_exhausted and state.stamina >= t.stamina_resume_at and state.stamina_delay_left <= 0.0:
-		state.stamina_exhausted = false
 
 
 func _update_noclip(state: GSFpsState, command: GSFpsCommand) -> void:
@@ -473,21 +365,6 @@ func _surface_id_for(collider_id: int) -> StringName:
 	return resolved if resolved is StringName else StringName(str(resolved))  # perf-lint: allow all fallback for a resolver answering a String
 
 
-
-## The first tick on the ground after a real stretch in the air (time_since_grounded still holds it) with crouch held sees crouch as pressed again,
-## so a crouch pressed in the air (off a wall run, after a jump) starts the slide its press would have on the ground.
-## Done on the replicated previous buttons before anything reads them, so script, GameSpice Sim's whole tick and the batch all see the same press; [constant WALL_ENTRY_MIN_AIR] keeps a one-tick kerb bump at a crouched run from counting as a landing; a crouch that also launches or dashes is left alone.
-func _landing_counts_as_crouch_press(state: GSFpsState, command: GSFpsCommand) -> void:
-	var crouch := GSFpsCommand.BUTTON_CROUCH
-	if (
-		tunables.slide_enabled and not state.is_sliding()
-		and state.time_since_grounded >= WALL_ENTRY_MIN_AIR
-		and command.is_pressed(crouch)
-		and ((tunables.launch_button | tunables.dash_button) & crouch) == 0
-	):
-		state.previous_buttons &= ~crouch
-
-
 ## The classic acceleration function, and the reason air-strafing exists.
 ## Speed is only added along [param direction], up to [param wish_speed] measured as the projection of current velocity onto it.
 ## Airborne, [param cap] clamps that target to about a metre per second while the constant stays large: turn the view while strafing and the projection of a fast velocity is near zero, so the full increment is added sideways and compounds.
@@ -511,11 +388,6 @@ func accelerate(
 
 	var step := accel * wish_speed * delta
 	state.velocity += direction * minf(step, add)
-
-
-## The "never happened" value the timers start at; they stop here, because a float32 timer past it
-## rounds differently on the client and the server and reads as a misprediction every few ticks.
-const TIMER_CAP := 1000.0
 
 
 ## Re-runs the ground check. For a mode deciding whether it should hand back.
