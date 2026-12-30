@@ -475,15 +475,10 @@ func simulate_tick(tick: int, delta: float) -> void:
 	simulate_own_tick(tick, delta)
 
 
-## [method simulate_tick] by this controller's own [method begin_tick], motor and [method end_tick], in script.
-# native-twin: GSSimRosterTick.walk_row
+## [method simulate_tick] by this controller's own [method begin_tick], motor and [method end_tick]; gs-sim calls the three.
+# native-twin: GSSimFpsDrive.own_tick
 func simulate_own_tick(tick: int, delta: float) -> void:
-	if not begin_tick(tick, delta):
-		return
-	motor.simulate(state, current_command, delta)
-	if GSFpsMotor.profile or phase_timers:
-		_lap_ctrl(2, 0)
-	end_tick(tick, delta)
+	_driver.own_tick(self, tick, delta, GSFpsMotor.profile or phase_timers)
 
 
 ## [method simulate_tick] up to the motor, for a game that runs the motor itself ([GSFpsMotorBatch]); false when the tick does not run.
