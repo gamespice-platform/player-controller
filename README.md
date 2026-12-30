@@ -180,6 +180,11 @@ The whole collection is at [zeesgames.com](https://zeesgames.com).
 - [`docs/networking.md`](docs/networking.md): wiring a controller to GameSpice Net.
 - [`docs/extending.md`](docs/extending.md): extending the controller.
 - [`docs/testing.md`](docs/testing.md): testing.
+- [`docs/api-levels.md`](docs/api-levels.md): Moved from gs_player_controller_api.gd; one line per level, newest last.
+- [`docs/history.md`](docs/history.md): Bug narratives worth keeping, and the original rewrite.
+- [`docs/rationale.md`](docs/rationale.md): Long reasoning that used to sit above the code, kept here so the code carries one-line docs.
+- [`docs/threading.md`](docs/threading.md): With physics/3d/run_on_separate_thread, PhysicsDirectSpaceState3D is only reachable during the physics step, and CharacterBody3D.move_and_slide...
+- [`docs/wall-movement.md`](docs/wall-movement.md): Wall running, wall jumping and the wall slide: entry and end, smoothness, the per-wall and per-air limits, the bits they take in net_flags, the...
 
 ## Status
 

@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # API levels
 
 Moved from `gs_player_controller_api.gd`; one line per level, newest last. The rule for bumping is on GameSpice Core's `GSAddonApi`.

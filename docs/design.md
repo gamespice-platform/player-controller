@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # The contract, the switch, and the third-person half
 
 ## The switch

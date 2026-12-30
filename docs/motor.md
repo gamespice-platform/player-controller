@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # The first-person simulation
 
 `fp/` is a movement model in the genre's tradition (ground and air acceleration, air-strafing, bunny-hopping, surf), rebuilt so a client can predict it and a server can correct it. What the original single-player controller got wrong is in [history.md](history.md#the-rewrite).

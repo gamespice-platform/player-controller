@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Wall running, wall jumping and the wall slide
 
 What the fast movement shooters do with a wall: run a few steps along it, jump off it, and ride it down. All three are in `GSFpsMotor`, all off by default, and all predicted and replayed like the rest of the motor. The code is the `# --- Walls` section of `fp/motion/gs_fps_motor.gd`; the knobs are the "Wall running" and "Wall jumping" groups of `GSFpsTunables`.

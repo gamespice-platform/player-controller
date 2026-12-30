@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Physics space queries and threads
 
 With `physics/3d/run_on_separate_thread`, `PhysicsDirectSpaceState3D` is only reachable during the physics step, and `CharacterBody3D.move_and_slide` only belongs there too. The addon owns no tick on the server: a game calls `simulate` (third person) or `simulate_tick` (first person) from its own `_physics_process` chain. Design and measurements: `~/docs/server-threading.md`, nightly `server-physics-thread-1`.

@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Rationale moved out of code comments
 
 Long reasoning that used to sit above the code, kept here so the code carries one-line docs. Each section names the file it came from.

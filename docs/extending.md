@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Extending the first-person controller
 
 Surfaces, modifiers and custom modes all change the simulation, so all three are bound by the same constraint as everything else here: **a client and a server must reach the same answer, and a replay must reproduce it.** That single requirement decided every interesting part of their design. Nothing here should need a fork; the family's subclass-or-assign rules are in [extension-points.md](../../../docs/extension-points.md).

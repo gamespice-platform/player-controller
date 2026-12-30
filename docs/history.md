@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # History
 
 Bug narratives worth keeping: each could come back, and the story says how it looks when it does. The rule each one left is in [collision.md](collision.md), [motor.md](motor.md) or [extending.md](extending.md). Bug tags in backticks match the comments in the code.

@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Collision: GSFpsBody and the swept query
 
 Most of the bugs this addon has had came from one place: what a swept shape query does and does not report. Every recovery below exists for a specific failure; none is redundant, and removing one because it looks like belt and braces brings its bug back. The stories are in [history.md](history.md).
