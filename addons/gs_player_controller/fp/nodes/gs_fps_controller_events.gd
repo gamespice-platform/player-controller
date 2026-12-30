@@ -99,9 +99,3 @@ func _view_turn(degrees: float) -> void:
 	view_turned.emit(degrees)
 	if sampler != null:
 		sampler.look_at_angles(sampler.yaw + degrees, sampler.pitch)
-
-
-## Height (x) and vertical speed (y) at [method begin_tick], rounded to single precision as [member GSFpsState.position]
-## and [member GSFpsState.velocity] read them, so the edges and the event row match the getters bit for bit.
-func _before_height() -> Vector2:
-	return Vector2(_before_f[_Cols.POSITION + 1], _before_f[_Cols.VELOCITY + 1])
