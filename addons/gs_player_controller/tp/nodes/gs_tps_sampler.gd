@@ -1,5 +1,5 @@
 class_name GSTpsSampler
-extends Node
+extends GSSimTpsSamplerNode
 
 ## Devices to [GSPlayerIntent]. The only node in this addon that reads input, kept apart from the
 ## controller so a replay cannot pick up what the player is holding now.
@@ -46,21 +46,6 @@ var _missing: Dictionary = {}
 
 func _ready() -> void:
 	set_process_unhandled_input(use_mouse)
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	var motion := event as InputEventMouseMotion
-
-	if motion == null:
-		return
-
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		# Not captured means a menu is open or the window is not focused, and a camera
-		# that kept turning because the pointer crossed it is the classic "my view spun
-		# when I alt-tabbed" bug.
-		return
-
-	_mouse += motion.relative
 
 
 ## One tick of intent. Call once per simulated tick, on the machine with the player.

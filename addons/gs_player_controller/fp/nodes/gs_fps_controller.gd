@@ -435,13 +435,6 @@ func _exit_tree() -> void:
 
 
 
-func _input(event: InputEvent) -> void:
-	if drive == Drive.LOCAL and sampler != null:
-		if sampler is GSFpsTouchSampler:
-			(sampler as GSFpsTouchSampler).set_screen_width(get_viewport().get_visible_rect().size.x)
-		sampler.handle_event(event)
-
-
 ## Says that a frame overran the tick budget and [param seconds] of it were not simulated.
 # hot-script: rules only on a frame that overran the tick budget
 func _dropped_time(seconds: float) -> void:
