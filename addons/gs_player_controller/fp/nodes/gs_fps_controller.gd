@@ -553,30 +553,7 @@ func teleport(
 	yaw: float = NAN,
 	pitch: float = NAN
 ) -> void:
-	state.position = position
-	state.velocity = Vector3.ZERO
-	state.mode = GSFpsState.Mode.AIR
-	state.time_since_grounded = 0.0
-	state.airborne_time = 0.0
-
-	if is_finite(yaw):
-		state.yaw = yaw
-	if is_finite(pitch):
-		state.pitch = clampf(pitch, tunables.pitch_min, tunables.pitch_max)
-
-	_previous_state.copy_from(state)
-	_position_two_back = Vector3(NAN, NAN, NAN)
-	_last_modifiers = state.modifiers.duplicate()
-
-	if sampler != null:
-		sampler.look_at_angles(state.yaw, state.pitch)
-
-	if _body_node != null:
-		_body_node.global_position = position
-
-	if view != null:
-		view.snap()
-
+	GSSimFpsBody.teleport_controller(self, position, yaw, pitch)
 
 
 ## Facts a statistics rule can read about this player right now: airborne, airborne_seconds, wall_running, sliding and speed. GameSpice Combat reads it duck-typed from a victim's controller; only a simulating (server) controller has true values.
