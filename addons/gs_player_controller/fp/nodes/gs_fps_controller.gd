@@ -266,25 +266,7 @@ var extra_modes: Array[GSFpsMoveMode] = []
 ## Maps a collider to a surface id, for the motor.
 ## Reads scene metadata, not the physics handle, whose instance id differs between client and server. Cached until the player steps onto a different collider.
 func _resolve_surface_id(collider_id: int) -> StringName:
-	if _surface_cache.has(collider_id):
-		return _surface_cache[collider_id]
-
-	var resolved := &""
-	var node := instance_from_id(collider_id)
-
-	if node is Node:
-		resolved = GSFpsSurfaceSet.resolve_from_node(
-			node as Node, surfaces.metadata_key, surfaces.group_prefix
-		)
-
-	# Bounded so a level with thousands of colliders cannot grow this without limit.
-	# Clearing wholesale rather than evicting one entry: the cache is a pure function
-	# of the scene, so rebuilding it costs one lookup per collider actually walked on.
-	if _surface_cache.size() > 512:
-		_surface_cache.clear()
-
-	_surface_cache[collider_id] = resolved
-	return resolved
+	return GSSimFpsSettle.resolve_surface(self, collider_id)
 
 
 ## Called before the motor runs, on the tick about to be simulated.
@@ -453,10 +435,7 @@ func apply_command(command: GSFpsCommand) -> void:
 ## With GameSpice Sim's motor batch the tick runs there ([member own_walk], API 86), replays included; without it, or when
 ## something of the tick is the game's own, [method simulate_own_tick] runs.
 func simulate_tick(tick: int, delta: float) -> void:
-	if own_walk and _own_walk != null and not phase_timers:
-		if _own_walk.call(&"walk", self, tick, delta):  # perf-lint: allow dynamic_call one call a tick, the walk names this class
-			return
-	simulate_own_tick(tick, delta)
+	GSSimFpsDrive.tick(self, tick, delta)
 
 
 ## [method simulate_tick] by this controller's own [method begin_tick], motor and [method end_tick]; gs-sim calls the three.
@@ -606,21 +585,7 @@ func describe_lines() -> PackedStringArray:
 ## [GSPlayerIntent] is what every controller agrees on (move, look, buttons); the extras of this movement model keep their defaults.
 ## A game that only uses this controller should keep calling [method apply_command] and [method simulate_tick].
 func _apply_intent(intent: GSPlayerIntent, delta: float) -> void:
-	if intent == null:
-		return
-
-	var command := GSFpsCommand.new()
-	command.move = intent.move
-	command.yaw = intent.view_yaw
-	command.pitch = intent.view_pitch
-	command.set_button(GSFpsCommand.BUTTON_JUMP, intent.holding(GSPlayerIntent.Btn.JUMP))
-	command.set_button(GSFpsCommand.BUTTON_CROUCH, intent.holding(GSPlayerIntent.Btn.CROUCH))
-	command.set_button(GSFpsCommand.BUTTON_SPRINT, intent.holding(GSPlayerIntent.Btn.SPRINT))
-	command.set_button(GSFpsCommand.BUTTON_WALK, intent.holding(GSPlayerIntent.Btn.WALK))
-
-	apply_command(command)
-	simulate_tick(_tick, delta)
-	_tick += 1
+	GSSimFpsDrive.apply_intent(self, intent, delta)
 
 
 ## The state's angles are degrees and everything on the base is radians.
@@ -657,16 +622,7 @@ func _write_angles(yaw: float, pitch: float) -> void:
 ## Where the camera is, which is not where the feet are: the base default is the capsule origin, at the knees.
 ## The height comes from the motor's `eye_position`, which accounts for the current stance, not from `stand_height`.
 func eye_transform() -> Transform3D:
-	var height := (
-		motor.eye_position(state).y - state.position.y if motor != null
-		else tunables.stand_height - tunables.radius * 0.5
-	)
-
-	return Transform3D(
-		Basis(Vector3.UP, deg_to_rad(state.yaw))
-		* Basis(Vector3.RIGHT, deg_to_rad(state.pitch)),
-		state.position + Vector3.UP * height
-	)
+	return GSSimFpsDrive.eye_transform(self)
 
 
 ## The motion description an animation driver wants, without it importing this addon.

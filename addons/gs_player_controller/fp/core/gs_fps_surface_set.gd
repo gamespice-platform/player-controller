@@ -91,25 +91,7 @@ static func resolve_from_node(
 	metadata: StringName = &"gs_fps_surface",
 	prefix: String = "surface_"
 ) -> StringName:
-	if node == null:
-		return &""
-
-	if node.has_meta(metadata):
-		return StringName(str(node.get_meta(metadata)))
-
-	if prefix != "":
-		for group in node.get_groups():
-			var name := String(group)
-			if name.begins_with(prefix):
-				return StringName(name.substr(prefix.length()))
-
-	# A CollisionShape3D usually carries the shape while the body carries the
-	# marking, so one step up is worth trying before giving up.
-	var parent := node.get_parent()
-	if parent != null and parent.has_meta(metadata):
-		return StringName(str(parent.get_meta(metadata)))
-
-	return &""
+	return GSSimFpsSettle.surface_of(node, metadata, prefix)
 
 
 func describe() -> Dictionary:

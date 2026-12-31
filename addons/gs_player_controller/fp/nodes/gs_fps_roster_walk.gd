@@ -30,7 +30,6 @@ const STOOD_IN: Array[StringName] = [&"simulate_tick", &"_emit_early_edges", &"_
 static var enabled: bool = true
 ## Since the program started: ticks that went through the batch, and ticks left to the controller.
 static var walked: int = 0
-static var own_ticks: int = 0
 
 static var _driver: Object = GSNativeHooks.make(&"GSSimFpsDrive", "a player's ticks do not run")
 ## The one motor script the batch stands in for.
@@ -55,7 +54,7 @@ func _init() -> void:
 
 ## [method GSFpsController.simulate_tick] of [param controller], its command applied. Answers whether it was walked.
 func tick(controller: GSFpsController, tick_number: int, delta: float) -> bool:
-	return walk(controller, tick_number, delta) or _own_tick(controller, tick_number, delta)
+	return GSSimFpsDrive.turn(self, controller, tick_number, delta)
 
 
 ## [method tick] without the fallback (API 86): false, and nothing happened, when this tick is the controller's own to run.
@@ -78,12 +77,6 @@ func lane_for(controller: GSFpsController) -> Batch:
 # native-twin: GSSimFpsDrive.rest
 func rest(controller: GSFpsController, took: int, tick_number: int, delta: float) -> void:
 	_driver.rest(self, controller, took, tick_number, delta)
-
-
-func _own_tick(controller: GSFpsController, tick_number: int, delta: float) -> bool:
-	own_ticks += 1
-	controller.simulate_tick(tick_number, delta)
-	return false
 
 
 ## A lane for [param controller], and an end to those of players since freed.

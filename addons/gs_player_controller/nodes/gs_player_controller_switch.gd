@@ -159,8 +159,7 @@ func cycle() -> GSResult:
 
 ## Feeds the active controller. Once a tick. See [method GSPlayerController.simulate].
 func simulate(intent: GSPlayerIntent, delta: float) -> bool:
-	var c := active_controller()
-	return c.simulate(intent, delta) if c != null else false
+	return GSSimFpsDrive.simulate_active(self, intent, delta)
 
 
 ## Freezes or unfreezes every controller at once.

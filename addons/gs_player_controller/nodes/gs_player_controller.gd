@@ -67,23 +67,7 @@ var _last_intent: GSPlayerIntent = null
 ## Named [code]simulate[/code], not [code]drive[/code]: the first-person controller has an exported [code]drive[/code] property, and a property shadowing an inherited method is refused with the error reported against the file that uses it.
 ## Fills in the pressed/released edges, remembers the intent for [method describe_lines] and returns whether it was applied.
 func simulate(intent: GSPlayerIntent, delta: float) -> bool:
-	if intent == null or not active:
-		return false
-
-	intent.diff_from(_last_buttons)
-	_last_buttons = intent.buttons
-	_last_intent = intent
-
-	if not input_enabled:
-		# Still applied with everything released: a frozen player keeps falling and sliding; skipping the tick leaves them hanging in mid-air.
-		var idle := GSPlayerIntent.make(Vector2.ZERO, 0, intent.tick)
-		idle.view_yaw = intent.view_yaw
-		idle.view_pitch = intent.view_pitch
-		_apply_intent(idle, delta)
-		return false
-
-	_apply_intent(intent, delta)
-	return true
+	return GSSimFpsDrive.simulate(self, intent, delta)
 
 
 ## Takes over. Use a [GSPlayerControllerSwitch] when there is more than one.
