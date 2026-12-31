@@ -69,47 +69,6 @@ func _simulate(_state: GSFpsState, _command: GSFpsCommand, _delta: float, _motor
 	pass
 
 
-## -1 not asked yet, else whether GameSpice Sim's whole tick runs a ladder tail ([code]has_ladder[/code]).
-static var _native_known: int = -1
-
-
-## Writes GameSpice Sim's ladder tail into [param out] from [param at] (resized); false, nothing written, without a library
-## that runs one. [param carry_over_top]: off the top while rising and pushing forward, go on over the lip at climb speed.
-## Static so a game's own copy of this mode, with the same tick, sends the same tail.
-static func write_native_tail(
-	out: PackedFloat64Array, at: int, id: int, climb: float, jump_off: float, reach_m: float, dampen_f: float,
-	carry_over_top: bool, radius: float, height: float, pitch: float, boxes: Array[AABB]
-) -> bool:
-	if _native_known < 0:
-		_native_known = 1 if (
-			ClassDB.class_exists(&"GSSimFpsBody") and ClassDB.class_has_method(&"GSSimFpsBody", &"has_ladder")
-		) else 0
-	if _native_known == 0:
-		return false
-	out.resize(at + 11 + boxes.size() * 6)
-	out[at] = 2.0
-	out[at + 1] = id
-	out[at + 2] = climb
-	out[at + 3] = jump_off
-	out[at + 4] = reach_m
-	out[at + 5] = dampen_f
-	out[at + 6] = 1.0 if carry_over_top else 0.0
-	out[at + 7] = radius
-	out[at + 8] = height
-	out[at + 9] = pitch
-	out[at + 10] = boxes.size()
-	var o := at + 11
-	for box in boxes:
-		out[o] = box.position.x
-		out[o + 1] = box.position.y
-		out[o + 2] = box.position.z
-		out[o + 3] = box.size.x
-		out[o + 4] = box.size.y
-		out[o + 5] = box.size.z
-		o += 6
-	return true
-
-
 func describe() -> Dictionary:
 	var out := super.describe()
 	out["volumes"] = volumes.size()
