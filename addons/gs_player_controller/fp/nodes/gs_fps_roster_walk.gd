@@ -88,20 +88,4 @@ func _own_tick(controller: GSFpsController, tick_number: int, delta: float) -> b
 
 ## A lane for [param controller], and an end to those of players since freed.
 func _open(controller: GSFpsController, id: int) -> void:
-	for old: int in _lanes.keys():
-		if not is_instance_id_valid(old):
-			var _gone := _lanes.erase(old)
-	var lane := Batch.new()
-	_lanes[id] = lane if not overrides_tick(controller.get_script()) and lane.open_lane(controller) else null
-
-
-## Whether [param script], or one it extends below [GSFpsController], overrides one of [constant STOOD_IN].
-static func overrides_tick(script: Script) -> bool:
-	return _definitions(script) != _definitions(GSFpsController)
-
-
-static func _definitions(script: Script) -> int:
-	var count := 0
-	for m in script.get_script_method_list():
-		count += int(STOOD_IN.has(StringName(m["name"])))
-	return count
+	_driver.open_lane(self, controller, id)
