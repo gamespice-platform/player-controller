@@ -32,6 +32,7 @@ var oracle: Callable = Callable()
 var mechanics: Callable = Callable()
 
 var _ahead: _Ahead = null
+var _idle := GSFpsCommand.new()
 ## [member oracle] and [member mechanics] as [method set_ahead] was told them: a callable set later is a rule it does not know.
 var _told_oracle: Callable = Callable()
 var _told_mechanics: Callable = Callable()
