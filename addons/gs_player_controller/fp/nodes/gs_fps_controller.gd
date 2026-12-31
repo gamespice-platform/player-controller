@@ -31,15 +31,17 @@ func _ready() -> void:
 	super()
 
 	var res := setup()
-	# READY switched processing on for the overridden _process; only a view needs it.
-	set_process(view != null)
+	# Only a controller with a view needs a drawn frame.
+	_clock.configure(_driver)
+	add_child(_clock, false, Node.INTERNAL_MODE_BACK)
+	_clock.set_process(view != null)
 
 	if not res.ok:
 		GSLog.result(CHANNEL, "controller setup", res)
-		set_physics_process(false)
+		_clock.set_physics_process(false)
 		return
 
-	set_physics_process(drive == Drive.LOCAL)
+	_clock.set_physics_process(drive == Drive.LOCAL)
 
 
 ## Builds everything. Called by [method Node._ready]; safe to call again after
@@ -440,21 +442,10 @@ func _input(event: InputEvent) -> void:
 		sampler.handle_event(event)
 
 
-# native-twin: GSSimFpsDrive.local
-func _physics_process(delta: float) -> void:
-	_driver.local(self, delta)
-
-
 ## Says that a frame overran the tick budget and [param seconds] of it were not simulated.
 # hot-script: rules only on a frame that overran the tick budget
 func _dropped_time(seconds: float) -> void:
 	GSLog.debug(CHANNEL, "tick budget exhausted; dropping simulation time", {"dropped": "%.3f s" % seconds})  # perf-lint: allow all only on a frame that overran the tick budget
-
-
-# native-twin: GSSimFpsDrive.drawn
-func _process(delta: float) -> void:
-	_driver.drawn(self, delta)
-
 
 
 ## Sets the command the next [method simulate_tick] will use.
@@ -504,7 +495,7 @@ func end_tick(tick: int, delta: float) -> void:
 ## Per-phase microseconds of [method simulate_tick] outside the motor, filled only while [member GSFpsMotor.profile] is on: pre (copy, gates), consume+mask, motor, publish, report, signals+stats, post.
 static var phase_us := PackedInt64Array([0, 0, 0, 0, 0, 0, 0, 0])
 static var _glue: Object = GSNativeHooks.make(&"GSSimFpsSettle", "phase times are not kept")
-static var _driver: Object = GSNativeHooks.make(&"GSSimFpsDrive", "a locally driven player does not move")
+static var _driver := GSSimFpsDrive.new()
 ## Fills [member phase_us] without [member GSFpsMotor.profile], which also turns the native motor off: the phases of the rows the script loops take. The native ones stay native ([member GSFpsControllerBatch.native_timers]).
 static var phase_timers := false
 const WALK_PATH := "res://addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd"

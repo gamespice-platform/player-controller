@@ -175,10 +175,11 @@ var motor: GSFpsMotor = null
 var body: GSFpsBody = null
 var sampler: GSFpsSampler = null
 ## Processing follows it: [method _process] only draws the view, so a controller without one (a remote body) skips the frame call.
+var _clock := GSSimFpsControllerClock.new()
 var view: GSFpsView = null:
 	set(value):
 		view = value
-		set_process(value != null)
+		_clock.set_process(value != null)
 
 ## The command applied on the most recent tick. Held so a driver can resend it.
 var current_command: GSFpsCommand = null
