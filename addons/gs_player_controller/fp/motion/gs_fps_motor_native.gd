@@ -21,14 +21,7 @@ func _native_tick_tun(state: GSFpsState) -> PackedFloat64Array:
 
 ## [method _native_tick_tun] whatever the mode: empty where the motor may not tick natively at all.
 func _native_tun_now() -> PackedFloat64Array:
-	if tunables != _tun_for or tunables.revision != _tun_rev or max_speed_scale != _tun_scale:
-		_tun_cache = _build_tick_tun()
-		_tun_full_cache = PackedFloat64Array()
-		_custom_tun.clear()
-		_tun_for = tunables
-		_tun_rev = tunables.revision
-		_tun_scale = max_speed_scale
-	return _tun_cache
+	return _glue.tunables(self)
 
 
 ## [method _native_tick_tun]'s array and [method _native_full_tun]'s, kept until [member tunables] or one of its values
@@ -65,90 +58,21 @@ func _native_custom_tun(state: GSFpsState, command: GSFpsCommand, custom: RefCou
 	return _custom_tun if custom._native_tail(state, command, self, _custom_tun, 84) else PackedFloat64Array()
 
 
-func _build_tick_tun() -> PackedFloat64Array:
-	return PackedFloat64Array([
-		tunables.max_slide_iterations, 1.0 if tunables.crease_slide else 0.0, tunables.skin_width,
-		tunables.max_slide_planes, tunables.step_height, tunables.radius, tunables.max_slope_radians(),
-		tunables.jump_velocity(), 1.0 if tunables.ground_snap else 0.0, tunables.ground_snap_distance,
-		tunables.crest_launch_speed_scale, tunables.max_speed * max_speed_scale, tunables.stop_speed, tunables.air_friction,
-		tunables.max_velocity, tunables.backward_speed_scale, tunables.max_air_wish_speed,
-		tunables.wall_slide_speed, tunables.wall_run_vertical_damping,
-	])
-
-
-var _rest_in := PackedFloat64Array()
-
-
-## Whether [method _reuse_rest] may reuse the last rest, for the native start: all it compares but the position.
-func _native_rest_ok(state: GSFpsState, height: float) -> bool:
-	if _rest_valid and not _rest_in_script:
-		_rest_pull()
-	return (
-		_rest_valid and state.mode == GSFpsState.Mode.GROUND
-		and state.velocity == _rest_velocity
-		and state.ground_normal == _rest_normal and state.ground_id == _rest_ground_id
-		and state.surface == _rest_surface and height == _rest_height
-		and _rest_ground_unmoved()
-	)
-
-
 ## The move tunables [method _native_tick_full] sends after the tick ones.
 func _native_full_tun(tun: PackedFloat64Array) -> PackedFloat64Array:
-	if not _tun_full_cache.is_empty():
-		return _tun_full_cache
-	var t := tunables
-	var full := tun.duplicate()  # perf-lint: allow alloc built once per tunables revision, cached in _tun_full_cache
-	full.append_array(PackedFloat64Array([  # perf-lint: allow alloc built once per tunables revision, cached in _tun_full_cache
-		t.can_jump, t.auto_hop, t.jump_buffer_time, t.jump_cooldown, t.coyote_time, t.bhop_speed_cap_scale,
-		t.jump_adds_to_velocity,
-		t.launch_enabled, t.launch_button, t.launch_from_air, t.launch_velocity, t.launch_forward, t.launch_cooldown,
-		t.dash_enabled, t.dash_button, t.dash_from_air, t.dash_speed, t.dash_cooldown, t.dash_lift,
-		t.slide_enabled, t.slide_duration, t.slide_end_speed, t.can_crouch, t.slide_requires_sprint,
-		t.slide_min_speed, t.slide_boost, t.slide_max_speed, t.slide_cooldown,
-		t.friction, t.slide_friction, t.accelerate, t.slide_accelerate,
-		t.wall_run_enabled, t.wall_jump_enabled, t.wall_run_auto, t.wall_run_on_jump, t.wall_run_jump_min_speed,
-		t.wall_run_min_speed, t.wall_max_angle_from_vertical, t.wall_reach, t.wall_run_max_time,
-		t.wall_run_end_speed, int(t.wall_run_requires_forward) | int(t.wall_run_requires_sprint) << 1, t.wall_run_max_fall_speed,  # entry rules: bit 0 forward, bit 1 sprint
-		t.wall_run_max_approach_angle, t.wall_run_min_height, t.wall_run_min_length, t.wall_run_cooldown,
-		t.wall_run_jump_max_angle, t.wall_run_turn_view, t.wall_run_turn_view_max_angle,
-		t.wall_jump_max_per_wall, t.wall_jump_max_per_air, t.wall_jump_look_blend, t.wall_jump_push_speed,
-		t.wall_jump_up_speed,
-		t.can_crouch, t.stand_height, t.crouch_height, t.crouch_transition_time, t.instant_air_crouch, t.radius,
-		t.edge_friction, t.edge_friction_reach, t.edge_friction_drop,
-	]))
-	_tun_full_cache = full
-	return full
-
-
-## [method _native_tick_full]'s input, kept and refilled each tick.
-var _full_in := PackedFloat64Array()
+	return _glue.full_tunables(self, tun)
 
 
 ## The whole tick from the start ground check to the end one in one native call: the halves and every move between;
 ## false (nothing written) when the body cannot. [param tun] is [method _native_full_tun]'s, or a custom mode's
 ## [method _native_custom_tun].
 func _native_tick_full(state: GSFpsState, command: GSFpsCommand, delta: float, tun: PackedFloat64Array) -> bool:
-	var a := _full_in
-	if a.size() != 55:
-		a.resize(55)
-	_fill_full_in(state, command, delta, a, 0)
-	var r := body.native_tick(2, a, tun)
-	if r.size() < 45:
-		return false
-	_native_full_apply(state, r)
-	return true
+	return _glue.full_tick(self, state, command, delta, tun)
 
 
 ## The whole tick's input, 55 values from [param o] in [param a] (set by index: a literal built a Variant Array of every value, each tick).
 func _fill_full_in(state: GSFpsState, command: GSFpsCommand, delta: float, a: PackedFloat64Array, o: int) -> void:
-	# Position, velocity, ground normal, mode and the ground id's halves: the state's first 12 columns, in this order.
-	var f := state._f
-	for i in 12:
-		a[o + i] = f[i]
-	_fill_full_extra(state, command, delta, a, o)
-	# The clocks, wall counters and wall normal: the state's clock block, in this order.
-	for i in _Cols.CLOCK_COUNT:
-		a[o + 39 + i] = f[_Cols.CLOCKS + i]
+	_glue.fill(self, state, command, delta, a, o, false, true)
 
 
 ## The values of [method _fill_full_in]'s row that are not the state's columns, 12..38 of the row starting at [param o]:
@@ -158,86 +82,12 @@ func _fill_full_in(state: GSFpsState, command: GSFpsCommand, delta: float, a: Pa
 func _fill_full_extra(
 	state: GSFpsState, command: GSFpsCommand, delta: float, a: PackedFloat64Array, o: int, bits: bool = false
 ) -> void:
-	# A row of run_slots may leave its height to GameSpice Sim (row bit ROW_FILL, API 62): only the script's rest check reads it.
-	var fill := bits and batch_fill
-	var height := 0.0 if fill else _height(state)
-	var push := _surface.push
-	var buttons := command.buttons if state.sprinting else command.buttons & ~GSFpsCommand.BUTTON_SPRINT
-	var t := tunables
-	if t != _fill_for or t.revision != _fill_rev:
-		_fill_for = t
-		_fill_rev = t.revision
-		_fill_clean.clear()
-		_fill_buttons = -1
-	if buttons != _fill_buttons or load_fraction != _fill_load or max_speed_scale != _fill_scale:
-		_fill_speed = t.speed_for(buttons, load_fraction, max_speed_scale)
-		_fill_buttons = buttons
-		_fill_load = load_fraction
-		_fill_scale = max_speed_scale
-	a[o + 12] = height
-	if fill:
-		a[o + 13] = batch_rest_bits(state) | ROW_FILL
-	elif bits:
-		a[o + 13] = batch_rest_bits(state)
-	else:
-		a[o + 13] = 1.0 if _native_rest_ok(state, height) else 0.0
-		a[o + 14] = _rest_position.x
-		a[o + 15] = _rest_position.y
-		a[o + 16] = _rest_position.z
-	a[o + 17] = delta
-	a[o + 18] = command.buttons
-	a[o + 19] = state.previous_buttons
-	a[o + 20] = command.move.x
-	a[o + 21] = command.move.y
-	a[o + 22] = state.yaw
-	var c := _fill_clean
-	if not _effects_clean:
-		_fill_values_into(_fill_dirty)
-		c = _fill_dirty
-	elif c.is_empty():
-		_fill_values_into(_fill_clean)
-	if bits and _consts_native and _consts_kept(c):
-		a[o + 13] = int(a[o + 13]) | 4
-		return
-	a[o + 23] = c[0]
-	a[o + 24] = c[1]
-	a[o + 25] = c[2] * _surface.jump_scale * c[1]
-	a[o + 26] = _fill_speed
-	a[o + 27] = c[3]
-	a[o + 28] = _surface.max_speed_scale
-	a[o + 29] = _surface.friction_scale
-	a[o + 30] = c[4]
-	a[o + 31] = _surface.accelerate_scale
-	a[o + 32] = c[5]
-	a[o + 33] = c[6]
-	a[o + 34] = push.x
-	a[o + 35] = push.y
-	a[o + 36] = push.z
-	a[o + 37] = c[7]
-	a[o + 38] = c[8]
-	if bits and _consts_native:
-		_consts_keep(c, a.slice(o + 23, o + 39))
+	_glue.fill(self, state, command, delta, a, o, bits, false)
 
 
-## [method _fill_full_in]'s values only the tunables and the effects decide: the effect flags, jump scale, jump velocity,
-## max speed, friction and accelerate scales, air accelerate, gravity and wall-run gravity.
-## Written into [param out] (resized to 9), so a tick with effects reuses [member _fill_dirty] rather than building one.
-func _fill_values_into(out: PackedFloat64Array) -> void:
-	var t := tunables
-	var e := _effects
-	if out.size() != 9:
-		out.resize(9)
-	out[0] = (1 if e.deny_move else 0) | (2 if e.deny_jump else 0) | (4 if e.deny_crouch else 0); out[1] = e.jump
-	out[2] = t.jump_velocity(); out[3] = e.max_speed; out[4] = e.friction; out[5] = e.accelerate
-	out[6] = t.air_accelerate * e.air_accelerate; out[7] = t.gravity * e.gravity
-	out[8] = t.gravity * t.wall_run_gravity_scale * e.gravity
-
-
-## [method _fill_values_into]'s values kept while the effects are clean (all ones, [member _effects_clean]) and [member tunables] and
-## its [member GSFpsTunables.revision] stay, and the last [method GSFpsTunables.speed_for] with its buttons and load:
-## about a dozen reads and two calls a player a tick.
+## The effects and tunables cached while the motor has no modifiers.
 var _fill_clean := PackedFloat64Array()
-## [method _fill_values_into]'s buffer for a tick whose effects are not clean.
+## Buffer for a tick with modifiers.
 var _fill_dirty := PackedFloat64Array()
 var _fill_for: GSFpsTunables = null
 var _fill_rev := -1
@@ -254,100 +104,6 @@ var _consts_speed := NAN
 var _consts_surface: GSFpsSurface = null
 var _consts_scales := PackedFloat64Array([NAN, NAN, NAN, NAN])
 var _consts_push := Vector3(NAN, NAN, NAN)
-
-
-## Whether the native state's kept values are the ones [method _fill_full_extra] would write now.
-func _consts_kept(c: PackedFloat64Array) -> bool:
-	var s := _surface
-	return (
-		s == _consts_surface and _fill_speed == _consts_speed and c == _consts_c and s.push == _consts_push
-		and s.jump_scale == _consts_scales[0] and s.max_speed_scale == _consts_scales[1]
-		and s.friction_scale == _consts_scales[2] and s.accelerate_scale == _consts_scales[3]
-	)
-
-
-## Hands the native state the values just written and remembers what they were made from.
-func _consts_keep(c: PackedFloat64Array, vals: PackedFloat64Array) -> void:
-	var s := _surface
-	_consts_c = c.duplicate()  # perf-lint: allow alloc only when the kept values change; a copy, as c is a reused buffer
-	_consts_speed = _fill_speed
-	_consts_surface = s
-	_consts_push = s.push
-	_consts_scales[0] = s.jump_scale; _consts_scales[1] = s.max_speed_scale; _consts_scales[2] = s.friction_scale
-	_consts_scales[3] = s.accelerate_scale
-	_mstate.set_consts(vals)
-
-
-## Writes a whole native tick's 45 values into the state and the counters.
-func _native_full_apply(state: GSFpsState, r: PackedFloat64Array, o: int = 0) -> void:
-	_rest_valid = false
-	var flags := _native_tick_apply(state, r, o)
-	_settle_surface(state)
-	_native_full_settle(state, flags)
-	_glue.write_clocks(state, r, o)
-	_native_full_counters(r, o)
-
-
-## [method _native_full_apply]'s work on the answer's flags once the state holds the tick's end.
-func _native_full_settle(state: GSFpsState, flags: int) -> void:
-	if flags & 2 != 0:
-		reused_ground_ticks += 1
-	if flags & 16 != 0:
-		GSLog.warn(CHANNEL, "velocity became non-finite; reset to zero")
-	if flags & 8 != 0:
-		settled_ground_ticks += 1
-		_stamp_rest(state)
-
-
-## The whole tick's view turn and move counters, values 39..44 of the answer at [param o].
-func _native_full_counters(r: PackedFloat64Array, o: int) -> void:
-	view_turn = r[o + 39]
-	slides += int(r[o + 40])
-	launches += int(r[o + 41])
-	dashes += int(r[o + 42])
-	wall_runs += int(r[o + 43])
-	wall_jumps += int(r[o + 44])
-
-
-## Writes a native tick half's answer to [param state] and the counters; returns its flags.
-func _native_tick_apply(state: GSFpsState, r: PackedFloat64Array, o: int = 0) -> int:
-	state.position = Vector3(r[o], r[o + 1], r[o + 2])
-	state.velocity = Vector3(r[o + 3], r[o + 4], r[o + 5])
-	state.ground_normal = Vector3(r[o + 6], r[o + 7], r[o + 8])
-	state.mode = int(r[o + 9])
-	state.ground_id = int(r[o + 10]) | (int(r[o + 11]) << 32)
-	return _native_tick_flags(state, r, o)
-
-
-## The answer's flags at [param o] + 12 and the collision counters after them; the flags clear the surface.
-func _native_tick_flags(state: GSFpsState, r: PackedFloat64Array, o: int) -> int:
-	var flags := int(r[o + 12])
-	if flags & 4 != 0:
-		state.surface = &""
-	depenetrated_ticks += int(r[o + 13])
-	embedded_ticks += int(r[o + 14])
-	lifted_ticks += int(r[o + 15])
-	stuck_ticks += int(r[o + 16])
-	duplicate_plane_ticks += int(r[o + 17])
-	crease_leg_ticks += int(r[o + 18])
-	split_leg_ticks += int(r[o + 19])
-	return flags
-
-
-## Remembers the state a settled ground check just proved, for [method _reuse_rest].
-func _stamp_rest(state: GSFpsState) -> void:
-	_rest_native = false
-	_rest_in_script = true
-	_rest_valid = reuse_settled_ground and state.mode == GSFpsState.Mode.GROUND
-	_rest_position = state.position
-	_rest_velocity = state.velocity
-	_rest_height = _height(state)
-	_rest_normal = state.ground_normal
-	_rest_ground_id = state.ground_id
-	_rest_surface = state.surface
-	_rest_ground_node = _ground_node(state.ground_id)
-	if _rest_ground_node != null:
-		_rest_ground_xform = _rest_ground_node.global_transform
 
 
 var _rest_ground_node: Node3D = null
@@ -455,8 +211,7 @@ func batch_apply_cols(
 		else:
 			_states_settle(state, cols, out, at)
 	else:
-		_native_full_settle(state, _native_tick_flags(state, out, at))
-		_native_full_counters(out, at)
+		_glue.apply_counts(self, state, out, at, false)
 	if surfaces != null:
 		_settle_surface(state)
 	if _body_waits:
@@ -550,33 +305,11 @@ func batch_motor_state() -> Object:
 ## A [code]run_states[/code] row's value 13: the script's part of rest ok (1: the stamp is valid, the surface the stamped
 ## one, the ground node unmoved; a script stamp is handed to the native state first) and [member reuse_settled_ground] (2).
 func batch_rest_bits(state: GSFpsState) -> int:
-	var reuse := 2 if reuse_settled_ground else 0
-	if not _rest_valid or state.surface != _rest_surface or not _rest_ground_unmoved():
-		return reuse
-	if not _rest_native:
-		var p := _rest_position
-		var v := _rest_velocity
-		var n := _rest_normal
-		var id := _rest_ground_id
-		if _rest_in.size() != 13:
-			_rest_in.resize(13)
-		var a := _rest_in
-		a[0] = 1.0; a[1] = p.x; a[2] = p.y; a[3] = p.z; a[4] = v.x; a[5] = v.y; a[6] = v.z; a[7] = n.x; a[8] = n.y
-		a[9] = n.z; a[10] = id & 0xFFFFFFFF; a[11] = id >> 32; a[12] = _rest_height
-		_mstate.set_rest(a)
-		_rest_native = true
-	return reuse | 1
+	return _glue.rest_bits(self, state)
 
 
-## Copies the native stamp into the script's fields, for the script's own reuse checks.
 func _rest_pull() -> void:
-	_rest_in_script = true
-	var r: PackedFloat64Array = _mstate.rest()
-	_rest_position = Vector3(r[1], r[2], r[3])
-	_rest_velocity = Vector3(r[4], r[5], r[6])
-	_rest_normal = Vector3(r[7], r[8], r[9])
-	_rest_ground_id = int(r[10]) | (int(r[11]) << 32)
-	_rest_height = r[12]
+	_glue.pull_rest(self)
 
 
 ## [method batch_apply_cols]'s flags for a [code]run_states[/code] row: the counters only when flag 32 says one counted,
@@ -586,8 +319,7 @@ func _states_settle(state: GSFpsState, cols: PackedFloat64Array, out: PackedFloa
 	if flags & 4 != 0:
 		state.surface = &""
 	if flags & 32 != 0:
-		_native_tick_flags(state, out, at)
-		_native_full_counters(out, at)
+		_glue.apply_counts(self, state, out, at, true)
 	else:
 		view_turn = out[at + 39]
 	if flags & 2 != 0:

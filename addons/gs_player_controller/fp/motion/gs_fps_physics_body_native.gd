@@ -34,26 +34,7 @@ static func native_available() -> bool:
 
 ## The native body to ask, synced to this one's space and exclusions; null without the library.
 func _nat() -> Object:
-	if _native_known != 1 and not native_available():
-		return null
-	if _native == null:
-		_native = ClassDB.instantiate(NATIVE_CLASS)
-		_hull_world_sent = false
-		_static_world_sent = false
-		_refused_sent = false
-		_trace_world_sent = _trace_world == null
-		_native.set_perf_caches(perf_caches)
-		if _in_tick:
-			_native.begin_tick()
-	if not (_static_world_sent and _refused_sent and _trace_world_sent):
-		_native.send_pending(self)
-	if _native_space != _space:
-		_native_space = _space
-		_native.set_space(_space)
-	if exclude != _native_exclude:
-		_native.set_exclude(exclude)
-		_native_exclude = exclude.duplicate()  # perf-lint: allow alloc only when the exclude list changed
-	return _native
+	return _ticks.sync_body(self)
 
 
 ## Slides run natively in one call ([method native_slide]), for a suite's check.
@@ -220,28 +201,7 @@ func trace_world() -> Object:
 func native_tick(
 	phase: int, state: PackedFloat64Array, tun: PackedFloat64Array, hulls_mode: int = 0, hulls: Array = []
 ) -> PackedFloat64Array:
-	# The answers once known, read here: the two checks are five script calls a player a tick.
-	if _full_known != 1 or _tick_known != 1 or _native_known != 1:
-		if not native_tick_available() or (phase == 2 and not native_full_available()):
-			return PackedFloat64Array()
-	if _space == null and not revalidate():
-		return PackedFloat64Array()
-	var nat := _nat()
-	if nat == null:
-		return PackedFloat64Array()
-	if hulls_mode == 3:
-		if _hull_world == null:
-			return PackedFloat64Array()
-		if not _hull_world_sent:
-			nat.set_hull_world(_hull_world, _hull_slot)
-			_hull_world_sent = true
-	native_ticks += 1
-	if phase == 0:
-		return nat.motor_pre(state, tun, hulls_mode, hulls, collision_mask, pass_out_mask)
-	if phase == 2:
-		return nat.motor_tick(state, tun, hulls_mode, hulls, collision_mask, pass_out_mask)
-	return nat.motor_post(state, tun, hulls_mode, hulls, collision_mask, pass_out_mask)
-
+	return _ticks.native_tick(self, phase, state, tun, hulls_mode, hulls)
 
 # native-twin: GSSimBodyTicks.native_batch
 func native_batch(meta: PackedInt64Array, at: int, hulls_mode: int = 0) -> Object:

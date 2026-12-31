@@ -167,26 +167,7 @@ func _stock_inner() -> Script:
 func native_tick(
 	phase: int, state: PackedFloat64Array, tun: PackedFloat64Array, hulls_mode: int = 0, _hulls: Array = []
 ) -> PackedFloat64Array:
-	if inner == null or hulls_mode != 0:
-		return PackedFloat64Array()
-	_sync()
-	var r: PackedFloat64Array
-	if _in_tick and _sent:
-		r = inner.native_tick(phase, state, tun, 2, _no_hulls)
-	else:
-		# The hull world gathers natively while the game's players' loop runs; otherwise, or for a
-		# lag-compensated mover, it answers empty and the script gathers.
-		if hull_world != null and not (_in_tick and _gathered):
-			r = inner.native_tick(phase, state, tun, 3, _no_hulls)
-		if r.is_empty():
-			r = inner.native_tick(phase, state, tun, 1, _hull_list())
-	if r.size() >= 23:
-		_sent = _in_tick
-		world_touches += int(r[20])
-		hull_blocks += int(r[21])
-		hull_stops += int(r[22])
-	return r
-
+	return _ticks.native_tick(self, phase, state, tun, hulls_mode, _hulls)
 
 ## Only with the hull world, which gathers natively: a script gather stays with [method native_tick].
 # native-twin: GSSimBodyTicks.native_batch

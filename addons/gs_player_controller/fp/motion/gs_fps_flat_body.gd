@@ -175,28 +175,7 @@ static func native_world_available() -> bool:
 ## The native body holding this body's world, built and refreshed on demand; null without the library.
 ## A box or plane changed in place (not through [method add_box] or [method add_plane]) is not seen: call [method invalidate_native].
 func _nat() -> Object:
-	if not native_world_available():
-		return null
-	if _native == null:
-		_native = ClassDB.instantiate(NATIVE_CLASS)
-		_sent_revision = -1
-		_hull_world_sent = false
-		_native.set_perf_caches(perf_caches)
-		if _in_tick:
-			_native.begin_tick()
-	if _sent_revision != _revision or _sent_boxes != boxes.size() or _sent_planes != planes.size() or _sent_floor != floor_y:
-		_send_world()
-	return _native
-
-
-## Sends the world as two packed arrays, 6 floats a box and 4 a plane.
-# native-twin: GSSimFpsBody.send_flat_boxes
-func _send_world() -> void:
-	_native.send_flat_boxes(floor_y, boxes, planes)
-	_sent_revision = _revision
-	_sent_boxes = boxes.size()
-	_sent_planes = planes.size()
-	_sent_floor = floor_y
+	return _ticks.sync_body(self)
 
 
 func _perf_caches_changed() -> void:
@@ -251,16 +230,7 @@ static var _slide_known: int = -1
 func native_tick(
 	phase: int, state: PackedFloat64Array, tun: PackedFloat64Array, hulls_mode: int = 0, hulls: Array = []
 ) -> PackedFloat64Array:
-	var nat := _nat()
-	if nat == null or not _send_hull_world(nat, hulls_mode):
-		return PackedFloat64Array()
-	native_ticks += 1
-	if phase == 0:
-		return nat.motor_pre(state, tun, hulls_mode, hulls, collision_mask, pass_out_mask)
-	if phase == 2:
-		return nat.motor_tick(state, tun, hulls_mode, hulls, collision_mask, pass_out_mask)
-	return nat.motor_post(state, tun, hulls_mode, hulls, collision_mask, pass_out_mask)
-
+	return _ticks.native_tick(self, phase, state, tun, hulls_mode, hulls)
 
 # native-twin: GSSimBodyTicks.native_batch
 func native_batch(meta: PackedInt64Array, at: int, hulls_mode: int = 0) -> Object:
