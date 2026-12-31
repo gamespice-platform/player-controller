@@ -282,72 +282,19 @@ func modifier_at(index: int) -> GSFpsModifier:
 
 ## Applies a modifier to a state. Returns whether anything changed.
 ## Server-side in a networked game; the replicated set lets the owner predict the effect.
+static var _modifiers: Object = GSNativeHooks.make(&"GSSimFpsModifiers", "movement modifiers are unavailable")
+
+
 func add_modifier(state: GSFpsState, id: StringName) -> bool:
-	var index := modifier_index(id)
-	var definition: GSFpsModifier = modifier_defs.get(id)
-
-	if index < 0 or definition == null:
-		GSLog.warn(CHANNEL, "unknown modifier", {"id": String(id)})  # perf-lint: allow alloc error path: an unknown modifier id
-		return false
-
-	var expiry := -1
-	if definition.duration_sec > 0.0:
-		expiry = state.tick + int(ceilf(definition.duration_sec * _tick_rate_hint))
-
-	# Sorted insert by index, so two machines that applied the same set in different
-	# orders still hold it in the same order — see GSFpsState.modifiers.
-	var slot := 0
-	while slot < state.modifiers.size() and state.modifiers[slot].x < index:
-		slot += 1
-
-	if slot < state.modifiers.size() and state.modifiers[slot].x == index:
-		if not definition.refreshable:
-			return false
-		state.modifiers[slot] = Vector2i(index, expiry)
-		return true
-
-	state.modifiers.insert(slot, Vector2i(index, expiry))
-
-	if definition.impulse_clears_velocity:
-		state.velocity = Vector3.ZERO
-
-	if definition.impulse != Vector3.ZERO:
-		state.velocity += definition.impulse
-		# A launch is a departure. Leaving the mode alone would let the ground check
-		# at the end of the tick decide the player never left, and the impulse would
-		# be eaten by the ground snap.
-		if definition.impulse.y > 0.0:
-			state.mode = GSFpsState.Mode.AIR
-			state.time_since_grounded = 1000.0
-
-	return true
+	return _modifiers.add_modifier(self, state, id)
 
 
 func remove_modifier(state: GSFpsState, id: StringName) -> bool:
-	var index := modifier_index(id)
-
-	for i in range(state.modifiers.size()):
-		if state.modifiers[i].x == index:
-			state.modifiers.remove_at(i)
-			return true
-
-	return false
+	return _modifiers.remove_modifier(self, state, id)
 
 
 func has_modifier(state: GSFpsState, id: StringName) -> bool:
-	# Nearly every player nearly always has none, and the answer is then no for every id;
-	# the lookup below is a linear search of the registered ids, asked a dozen times a tick
-	# per player by the admin-modifier readers.
-	if state.modifiers.is_empty():
-		return false
-
-	var index := modifier_index(id)
-
-	for entry in state.modifiers:
-		if entry.x == index:
-			return true
-
-	return false
+	return _modifiers.has_modifier(self, state, id)
 
 
 ## Ticks per second, used only to turn a modifier's duration into an expiry tick.
