@@ -359,32 +359,9 @@ func set_tick_rate(rate: int) -> void:
 	_tick_rate_hint = float(maxi(1, rate))
 
 
-## Drops modifiers whose expiry tick has passed.
-## Compared against the simulated tick, not a clock, so a replay expires them on the original tick.
-func _expire_modifiers(state: GSFpsState) -> void:
-	if state.modifiers.is_empty():
-		return
-
-	var i := state.modifiers.size() - 1
-
-	while i >= 0:
-		var entry := state.modifiers[i]
-		if entry.y >= 0 and state.tick >= entry.y:
-			state.modifiers.remove_at(i)
-		i -= 1
-
-
+## Rebuilds the effects for a forecast before the next tick.
 func _rebuild_effects(state: GSFpsState) -> void:
-	# No modifiers and an aggregate nobody has been handed since it was last reset: it is still all ones.
-	if perf_caches and _effects_clean and state.modifiers.is_empty():
-		return
-	_effects.reset()
-	_effects_clean = state.modifiers.is_empty()
-
-	for entry in state.modifiers:
-		var definition := modifier_at(entry.x)
-		if definition != null:
-			_effects.apply(definition)
+	_glue.effects(self, state)
 
 
 ## The combined modifier effect for the tick in progress.

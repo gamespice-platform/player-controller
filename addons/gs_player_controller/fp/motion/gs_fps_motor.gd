@@ -43,12 +43,7 @@ func simulate(
 	command: GSFpsCommand,
 	delta: float
 ) -> void:
-	if delta <= 0.0:
-		return
-	body.begin_tick()
-	if not _simulate_head(state, command, delta):
-		_simulate_tail(state, command, delta, false)
-	body.end_tick()
+	_glue.simulate(self, state, command, delta)
 
 
 ## [method batch_prepare]'s answers: the tick is over, the caller runs [method batch_resume], or the row is filled for GameSpice Sim's batch.
@@ -62,78 +57,7 @@ func batch_prepare(
 	state: GSFpsState, command: GSFpsCommand, delta: float, input: PackedFloat64Array, meta: PackedInt64Array, row: int,
 	meta_len: int = 3
 ) -> int:
-	body.begin_tick()
-	batch_clocks = 0
-	batch_tun_custom = false
-	if meta_len > 3 and _clocks_may_wait(state, command):
-		_batch_head(state, command)
-	else:
-		_custom_to_batch = true
-		var done := _simulate_head(state, command, delta)
-		_custom_to_batch = false
-		if done:
-			body.end_tick()
-			return BATCH_DONE
-		if batch_tun_custom:
-			return _batch_custom(state, command, delta, input, meta, row, meta_len)
-	if profile:
-		_lap(0)
-	var y_before_crouch := state._f[1]
-	# A row of run_states may leave the crouch to GameSpice Sim (row bit ROW_CROUCH, API 48). A stand-up under hulls waits for the player's turn.
-	_crouch_pending = (batch_crouch and batch_states or GSFpsHullBody.stand_bit != 0 and state.crouch_fraction > 0.0) and not profile
-	if not _crouch_pending:
-		_update_crouch(state, command, delta)
-	if profile:
-		_lap(1)
-	if profile or _crouch_pending and not (batch_crouch and batch_states):
-		return _batch_defer(state, command, delta)
-	var tick_tun := _native_tick_tun(state)
-	if tick_tun.is_empty():
-		return _batch_defer(state, command, delta)
-	var at := row * meta_len
-	batch_body = body.native_batch(meta, at)
-	if batch_body == null:
-		return _batch_defer(state, command, delta)
-	if meta_len > 3:
-		meta[at + 3] = batch_clocks
-	batch_tun = _native_full_tun(tick_tun)
-	_fill_full_extra(state, command, delta, input, row * GSFpsMotorBatch.COLS_EXTRA - 12, batch_states)
-	# The row's columns are then the ones the controller's tick-end compares with, so the batch may say what changed.
-	var at13 := row * GSFpsMotorBatch.COLS_EXTRA + 1
-	if _crouch_pending:
-		input[at13] = int(input[at13]) | ROW_CROUCH | GSFpsHullBody.stand_bit
-	# The native crouch's events compare with the columns before it; a script crouch must not have moved the player.
-	if (
-		batch_states and batch_events_allowed and batch_clocks != 0
-		and (_crouch_pending or state._f[1] == y_before_crouch) and GSFpsMotorBatch.native_events
-	):
-		input[at13] = int(input[at13]) | ROW_EVENTS
-	return BATCH_READY
-
-
-## [method batch_prepare] for a custom mode GameSpice Sim runs whole ([member batch_tun] holds its tail); head and crouch
-## have run. Without a batch body (a [GSFpsHullBody] with no [code]hull_world[/code]) the mode ticks here: natively alone,
-## as [method simulate] would, else in script.
-func _batch_custom(
-	state: GSFpsState, command: GSFpsCommand, delta: float, input: PackedFloat64Array, meta: PackedInt64Array, row: int,
-	meta_len: int
-) -> int:
-	var at := row * meta_len
-	batch_body = body.native_batch(meta, at)
-	if batch_body == null:
-		batch_tun_custom = false
-		if _native_tick_full(state, command, delta, batch_tun):
-			custom_native_ticks += 1
-		else:
-			mode_for(state.mode)._simulate(state, command, delta, self)
-		state.previous_buttons = command.buttons
-		body.end_tick()
-		return BATCH_DONE
-	custom_native_ticks += 1
-	if meta_len > 3:
-		meta[at + 3] = 0
-	_fill_full_extra(state, command, delta, input, row * GSFpsMotorBatch.COLS_EXTRA - 12, batch_states)
-	return BATCH_READY
+	return _glue.prepare(self, state, command, delta, input, meta, row, meta_len)
 
 
 ## Row [param row] again from the state as it is now (something moved the player after [method batch_prepare]). The
@@ -148,10 +72,7 @@ func batch_refill(state: GSFpsState, command: GSFpsCommand, delta: float, input:
 
 ## Ends a [constant BATCH_DEFER] tick, or a [constant BATCH_READY] one the batch had no answer for, in this motor.
 func batch_resume(state: GSFpsState, command: GSFpsCommand, delta: float) -> void:
-	batch_crouch_now(state, command, delta)
-	_batch_settle(state, command, delta)
-	_simulate_tail(state, command, delta, true)
-	body.end_tick()
+	_glue.resume(self, state, command, delta)
 
 
 ## Drops a prepared tick whose player will not tick after all. Its start stays run, clocks included, so a row that left
@@ -169,183 +90,13 @@ func batch_cancel(state: GSFpsState = null, command: GSFpsCommand = null, delta:
 	body.end_tick()
 
 
-## Whether this tick's start is [method _batch_head]'s: a plain walker whose effects, noclip and stamina are all no-ops.
+## Whether the batch can defer the clocks for a plain walker whose effects, noclip and stamina are all no-ops.
 func _clocks_may_wait(state: GSFpsState, command: GSFpsCommand) -> bool:
-	if not perf_caches or profile or not _effects_clean or tunables.stamina_enabled or not state.modifiers.is_empty():
-		return false
-	# The state's getters inlined (mode, previous buttons): a batch row asks this every tick.
-	var f := state._f
-	var mode := int(f[_Cols.MODE])
-	return (
-		(mode == GSFpsState.Mode.GROUND or mode == GSFpsState.Mode.AIR)
-		and not _modes.has(mode)
-		and not (
-			tunables.can_noclip and ((command.buttons & ~int(f[_Cols.PREVIOUS_BUTTONS])) & GSFpsCommand.BUTTON_NOCLIP) != 0
-		)
-	)
-
-
-## [method _simulate_head] where [method _clocks_may_wait]: the same writes but the clocks, which GameSpice Sim's row runs
-## ([member batch_clocks]). The modifiers, effects, noclip and mode calls would all return at once.
-func _batch_head(state: GSFpsState, command: GSFpsCommand) -> void:
-	view_turn = 0.0
-	ticks_simulated += 1
-	var grounded: bool = _clocks.begin(state, command, tunables, _effects.deny_move, load_fraction, 0.0, true)
-	_rest_valid = _rest_valid and grounded
-	batch_clocks = 3 if grounded else 1
+	return _glue.may_wait(self, state, command)
 
 
 func _batch_settle(state: GSFpsState, command: GSFpsCommand, delta: float) -> void:
-	if batch_clocks != 0:
-		_clocks.settle(state, command, tunables, delta, batch_clocks == 3)
-		batch_clocks = 0
-
-
-## A crouch left pending stays so: [method batch_resume] runs it at the player's turn, against the hulls of that moment.
-func _batch_defer(state: GSFpsState, command: GSFpsCommand, delta: float) -> int:
-	_batch_settle(state, command, delta)
-	return BATCH_DEFER
-
-
-## The tick up to where a custom mode or noclip ends it (true) or the walker's tick starts (false).
-func _simulate_head(
-	state: GSFpsState,
-	command: GSFpsCommand,
-	delta: float
-) -> bool:
-	if profile:
-		_lap_at = Time.get_ticks_usec()
-	view_turn = 0.0
-
-	ticks_simulated += 1
-	# The view is the command's, never integrated here: a replay has to reproduce the exact angles the tick was simulated with.
-	_clocks.begin(state, command, tunables, _effects.deny_move, load_fraction, delta, false)
-	# Without stamina its fields are constants exactly on the wire grid.
-	if tunables.stamina_enabled or not perf_caches:
-		GSFpsNetSync.snap_stamina(state)
-
-	# Before anything reads a scale: the aggregate is what friction, acceleration,
-	# gravity and jumping are all multiplied by this tick.
-	_expire_modifiers(state)
-	_rebuild_effects(state)
-
-	_update_noclip(state, command)
-
-	# Noclip or a game's own mode (water, a ladder) ends a wall run: those modes own their
-	# whole tick, and a run left on would keep the view rolled while swimming.
-	if state.is_wall_running() and state.mode >= GSFpsState.Mode.NOCLIP:
-		_end_wall_run(state)
-
-	# A custom mode owns its whole tick — gravity, acceleration, collision — because
-	# a ladder that had gravity applied behind its back would have to cancel a force
-	# it never asked for. See GSFpsMoveMode.
-	_rest_valid = _rest_valid and state.mode == GSFpsState.Mode.GROUND
-	var custom := mode_for(state.mode)
-
-	if custom != null:
-		if custom._uses_crouch():
-			_update_crouch(state, command, delta)
-
-		# GameSpice Sim runs the mode's whole tick where the mode sends a tail (GSFpsMoveMode._native_tail): in the
-		# batch when batch_prepare asks, else alone; a game's mode without one runs its own _simulate.
-		var custom_tun := _native_custom_tun(state, command, custom)
-		if not custom_tun.is_empty():
-			if _custom_to_batch:
-				batch_tun = custom_tun
-				batch_tun_custom = true
-				return false
-			if _native_tick_full(state, command, delta, custom_tun):
-				custom_native_ticks += 1
-				state.previous_buttons = command.buttons
-				return true
-		custom._simulate(state, command, delta, self)
-		state.previous_buttons = command.buttons
-		return true
-
-	if state.mode == GSFpsState.Mode.NOCLIP:
-		_simulate_noclip(state, command, delta)
-		state.previous_buttons = command.buttons
-		return true
-	return false
-
-
-## The walker's tick; [param crouched] when [method batch_prepare] has already run the crouch.
-func _simulate_tail(state: GSFpsState, command: GSFpsCommand, delta: float, crouched: bool) -> void:
-	if not crouched:
-		if profile:
-			_lap(0)
-		_update_crouch(state, command, delta)
-		if profile:
-			_lap(1)
-	var tun := _native_tick_tun(state)
-	if not tun.is_empty():
-		_native_tick_full(state, command, delta, _native_full_tun(tun))
-	if profile:
-		_lap(7)
-	state.previous_buttons = command.buttons
-
-
-func _update_noclip(state: GSFpsState, command: GSFpsCommand) -> void:
-	# Before the ability gate, because here somebody else decided: an administrator's noclip arrives as a modifier ([code]forces_noclip[/code]) in replicated state,
-	# so this runs identically on the server and in a replay, and the held button is ignored while it is in force.
-	if _effects.force_noclip:
-		if state.mode != GSFpsState.Mode.NOCLIP:
-			state.mode = GSFpsState.Mode.NOCLIP
-			state.velocity = Vector3.ZERO
-		return
-
-	if not (tunables.can_noclip or _effects.grant_noclip):
-		# The bit may still be set — a client can put anything in a command. Leaving
-		# noclip on a state that entered it before the ability was revoked would let
-		# a player keep flying, so it is cleared here rather than only ignored.
-		if state.mode == GSFpsState.Mode.NOCLIP:
-			state.mode = GSFpsState.Mode.AIR
-		return
-
-	var toggled := (
-		(command.buttons & ~state.previous_buttons) & GSFpsCommand.BUTTON_NOCLIP
-	) != 0
-
-	if not toggled:
-		return
-
-	if state.mode == GSFpsState.Mode.NOCLIP:
-		state.mode = GSFpsState.Mode.AIR
-		state.velocity = Vector3.ZERO
-	else:
-		state.mode = GSFpsState.Mode.NOCLIP
-		state.velocity = Vector3.ZERO
-
-
-## Free flight. No collision, no gravity, and the only mode where pitch moves you.
-func _simulate_noclip(
-	state: GSFpsState,
-	command: GSFpsCommand,
-	delta: float
-) -> void:
-	var basis := _view_basis(state.yaw, state.pitch)
-
-	var wish := (
-		basis.right * command.move.x + basis.forward * command.move.y
-	).limit_length(1.0) * tunables.noclip_speed
-
-	if command.is_pressed(GSFpsCommand.BUTTON_JUMP):
-		wish.y += tunables.noclip_speed
-	if command.is_pressed(GSFpsCommand.BUTTON_CROUCH):
-		wish.y -= tunables.noclip_speed
-
-	# A root holds in noclip too. Without this a frozen player who is also noclipped —
-	# the ordinary order an admin does the two in — flies away from the freeze.
-	if _effects.deny_move:
-		wish = Vector3.ZERO
-
-	# Eased rather than snapped so noclip is usable for lining up a screenshot, and
-	# framed as an exponential decay so it is frame-rate independent.
-	var t := clampf(tunables.noclip_accelerate * delta, 0.0, 1.0)
-	state.velocity = state.velocity.lerp(wish, t)
-
-	state.position += state.velocity * delta
-	state.crouch_fraction = 0.0
+	_glue.clocks(self, state, command, delta)
 
 
 ## What the game's [member surfaces] says of the floor a native tick ended on: its scales for the next tick. A floor the

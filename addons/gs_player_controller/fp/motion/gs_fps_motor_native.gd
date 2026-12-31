@@ -36,38 +36,14 @@ var _tun_scale := 1.0
 
 ## Custom-mode ticks GameSpice Sim ran whole ([method GSFpsMoveMode._native_tail]), alone or in the batch.
 var custom_native_ticks: int = 0
-## Set by [method batch_prepare] around the head: a custom mode that may run natively leaves its tick to the batch, and
-## [member batch_tun_custom] then holds that [member batch_tun] is [member _custom_tun].
-var _custom_to_batch := false
+## The batch settings used by the native motor.
+var _batch_type: Script = GSFpsMotorBatch
 var batch_tun_custom := false
-## The full tunables (copied again when [method _native_tun_now] rebuilds them) then the mode's tail, reused per tick.
-var _custom_tun := PackedFloat64Array()
 
 
-## [member _custom_tun] with [param custom]'s tail written in, or empty to run its [code]_simulate[/code].
-func _native_custom_tun(state: GSFpsState, command: GSFpsCommand, custom: RefCounted) -> PackedFloat64Array:
-	if _native_tun_now().is_empty():
-		return PackedFloat64Array()
-	# gs-sim reads the tail at SWIM_TUN_AT (84), just after the edge friction's three values.
-	if _custom_tun.size() < 84:
-		_custom_tun.append_array(_native_full_tun(_tun_cache))
-		if _custom_tun.size() != 84:
-			_custom_tun.clear()
-			return PackedFloat64Array()
-	# Untyped like GSFpsMotor.mode_for: register_mode admits only GSFpsMoveMode, and naming it here would tie the parsers.
-	return _custom_tun if custom._native_tail(state, command, self, _custom_tun, 84) else PackedFloat64Array()
-
-
-## The move tunables [method _native_tick_full] sends after the tick ones.
+## The movement tunables after the tick values.
 func _native_full_tun(tun: PackedFloat64Array) -> PackedFloat64Array:
 	return _glue.full_tunables(self, tun)
-
-
-## The whole tick from the start ground check to the end one in one native call: the halves and every move between;
-## false (nothing written) when the body cannot. [param tun] is [method _native_full_tun]'s, or a custom mode's
-## [method _native_custom_tun].
-func _native_tick_full(state: GSFpsState, command: GSFpsCommand, delta: float, tun: PackedFloat64Array) -> bool:
-	return _glue.full_tick(self, state, command, delta, tun)
 
 
 ## The whole tick's input, 55 values from [param o] in [param a] (set by index: a literal built a Variant Array of every value, each tick).
@@ -115,16 +91,6 @@ func _ground_node(id: int) -> Node3D:
 	return body.collider_node(id) if id != 0 else null
 
 
-## False when the ground collider was moved since the stamp (a teleported platform leaves
-## from under a rider whose own state does not change), or has been freed or left the tree.
-func _rest_ground_unmoved() -> bool:
-	if _rest_ground_node == null:
-		return true
-	if not is_instance_valid(_rest_ground_node) or not _rest_ground_node.is_inside_tree():
-		return false
-	return _rest_ground_node.global_transform == _rest_ground_xform
-
-
 ## After a [constant BATCH_READY] answer: the native body and tunables of the row.
 var batch_body: Object = null
 var batch_tun := PackedFloat64Array()
@@ -167,15 +133,7 @@ func batch_slot_name() -> void:
 
 ## Gives back the batch's row ([member batch_slot]), if any.
 func batch_slot_release() -> void:
-	if batch_slot >= 0 and batch_slot_owner != null:
-		batch_slot_owner.slot_remove(batch_slot)
-	if batch_slot_state != null:
-		batch_slot_state.batch_sink = null
-	batch_slot = -1
-	batch_slot_owner = null
-	batch_slot_body = null
-	batch_slot_state = null
-	batch_slot_tun_for = null
+	_glue.release(self)
 
 
 func _notification(what: int) -> void:
@@ -223,7 +181,7 @@ func batch_apply_cols(
 ## The rest stamp [code]GSSimMotorBatch.run_states[/code] keeps natively (GameSpice Sim's [code]GSSimMotorState[/code], API 38),
 ## made at the first such row.
 var _mstate: Object = null
-## Whether the native stamp is the current one, and whether the script's fields are ([method _rest_pull] copies them over).
+## Whether the native stamp is current and whether its fields have been copied to the motor.
 var _rest_native := false
 var _rest_in_script := true
 ## Set by [GSFpsMotorBatch] before [method batch_prepare]: this row goes to [code]run_states[/code].
@@ -294,22 +252,13 @@ func may_change(bit: int) -> bool:
 
 ## This motor's native state for a [code]run_states[/code] row, or null when its rows cannot be ones.
 func batch_motor_state() -> Object:
-	if _mstate == null:
-		if not ClassDB.class_exists(&"GSSimMotorState"):
-			return null
-		_mstate = ClassDB.instantiate(&"GSSimMotorState")
-		_consts_native = _mstate.has_method(&"set_consts")  # perf-lint: allow dynamic_call once, when the native state is made
-	return _mstate
+	return _glue.motor_state(self)
 
 
 ## A [code]run_states[/code] row's value 13: the script's part of rest ok (1: the stamp is valid, the surface the stamped
 ## one, the ground node unmoved; a script stamp is handed to the native state first) and [member reuse_settled_ground] (2).
 func batch_rest_bits(state: GSFpsState) -> int:
 	return _glue.rest_bits(self, state)
-
-
-func _rest_pull() -> void:
-	_glue.pull_rest(self)
 
 
 ## [method batch_apply_cols]'s flags for a [code]run_states[/code] row: the counters only when flag 32 says one counted,
@@ -342,9 +291,4 @@ func _states_settle(state: GSFpsState, cols: PackedFloat64Array, out: PackedFloa
 ## Runs the crouch a prepared row left to GameSpice Sim ([member batch_crouch]) here instead: the row will not go to the
 ## batch after all, or is refilled from the state.
 func batch_crouch_now(state: GSFpsState, command: GSFpsCommand, delta: float) -> void:
-	if _body_waits:
-		_body_waits = false
-		body.begin_tick()
-	if _crouch_pending:
-		_crouch_pending = false
-		_update_crouch(state, command, delta)
+	_glue.crouch_now(self, state, command, delta)
