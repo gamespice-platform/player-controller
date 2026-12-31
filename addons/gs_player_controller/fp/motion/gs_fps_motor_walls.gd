@@ -38,43 +38,6 @@ const WALL_PROBE_RADIUS := 0.05
 const WALL_PROBE_HEIGHT := 0.12
 
 
-## A sweep that always leaves [member GSFpsTunables.skin_width] between the player and whatever it hit.
-## [method PhysicsDirectSpaceState3D.cast_motion] reports no collision when a move ends exactly touching, so a player resting at precisely the floor height is never grounded again and sinks at a constant rate (within seconds at 60 Hz).
-## Every query therefore sweeps skin_width further and gives it back; the returned fraction is rescaled to the asked motion, so call sites read as if none of this happened.
-func _sweep(
-	centre: Vector3,
-	motion: Vector3,
-	height: float,
-	radius: float = -1.0
-) -> GSFpsBody.Hit:
-	var length := motion.length()
-
-	if length <= 0.0:
-		return GSFpsBody.Hit.miss()
-
-	var direction := motion / length
-
-	# Proportional to the sweep, never less than the configured skin. See
-	# SWEEP_TOLERANCE: a fixed margin is correct for a short slide step and far too
-	# small for a long probe.
-	var margin := maxf(tunables.skin_width, length * SWEEP_TOLERANCE)
-
-	var hit := body.sweep(
-		centre, motion + direction * margin, height,
-		tunables.radius if radius < 0.0 else radius
-	)
-
-	if not hit.hit:
-		return hit
-
-	var travelled := clampf(
-		hit.fraction * (length + margin) - margin, 0.0, length
-	)
-	hit.fraction = travelled / length
-
-	return hit
-
-
 ## View directions for a yaw and pitch, in degrees.
 class ViewBasis extends RefCounted:
 	var forward: Vector3

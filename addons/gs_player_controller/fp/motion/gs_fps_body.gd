@@ -8,8 +8,8 @@ extends RefCounted
 ## The stock part of a tick around the motor ([method begin_tick], [method native_batch]). GameSpice Sim's batches run it
 ## without these methods; a class that overrides one is asked in script.
 static var _ticks: RefCounted = GSNativeHooks.make(&"GSSimBodyTicks", "players do not move")
-## GameSpice Sim's [code]GSSimFpsSettle[/code], which fills [method _hit_of]'s answer.
-static var _hits: Object = GSNativeHooks.make(&"GSSimFpsSettle", "nothing is hit")
+## GameSpice Sim's [code]GSSimBodyQueries[/code]: one-off sweeps, rests and slides asked between ticks.
+static var _queries: Object = GSNativeHooks.make(&"GSSimBodyQueries", "nothing is hit")
 
 ## What a swept collider hit.
 class Hit extends RefCounted:
@@ -43,7 +43,6 @@ class Hit extends RefCounted:
 		]
 
 
-
 ## Sweeps the collider from [param from] along [param motion] and reports first contact.
 ## [param height] and [param radius] are per query because the motor tests a size the body does not currently have.
 ## [param from] is the capsule's [b]centre[/b], not its feet.
@@ -66,15 +65,6 @@ func native_slide(
 	return PackedFloat64Array()
 
 
-## [method native_slide] with the boxes GameSpice Sim's hull world has for this body's own turn ([method set_hull_world]), for a
-## slide a game runs after the motor (a push volume); empty when the world has no answer, and the caller gathers.
-func native_slide_world(
-	_from: Vector3, _velocity: Vector3, _motion: Vector3, _height: float,
-	_mode: int, _flag: bool, _tun: PackedFloat64Array
-) -> PackedFloat64Array:
-	return PackedFloat64Array()
-
-
 ## Half of a motor tick in one native call: [param phase] 0 is [code]GSSimFpsBody.motor_pre[/code], 1 [code]motor_post[/code], 2 the whole tick [code]motor_tick[/code]; their answer, or empty to run it in script. [param hulls_mode] 0 none, 1 [param hulls] as boxes, 2 the boxes the last call this tick sent, 3 the ones GameSpice Sim's hull world gathers ([method set_hull_world]; empty when it has no answer).
 func native_tick(
 	_phase: int, _state: PackedFloat64Array, _tun: PackedFloat64Array, _hulls_mode: int = 0, _hulls: Array = []
@@ -92,22 +82,6 @@ func native_batch(_meta: PackedInt64Array, _at: int, _hulls_mode: int = 0) -> Ob
 ## [method end_tick] do not run in script; API 75), or null when this body's tick must be opened here.
 func native_batch_open(_meta: PackedInt64Array, _at: int) -> Object:
 	return null
-
-
-## What [method _own_count] answered, by script and method list. Every wrapped body asks, and a script's list is long.
-static var _own_counts: Dictionary[int, int] = {}
-
-
-# hot-script: a script is counted once, the answer is kept
-static func _own_count(script: Script, methods: Array[StringName]) -> int:
-	var id := hash([script.get_instance_id(), methods])  # perf-lint: allow alloc once per wrapped body
-	if _own_counts.has(id):
-		return _own_counts[id]
-	var count := 0
-	for m in script.get_script_method_list():
-		count += int(methods.has(StringName(m["name"])))  # perf-lint: allow alloc once a script, the answer is kept
-	_own_counts[id] = count
-	return count
 
 
 ## A batched tick of this body ran: what [method native_tick] would have counted.
@@ -214,9 +188,3 @@ func describe() -> Dictionary:
 		"mask": collision_mask,
 		"excluded": exclude.size(),
 	}
-
-
-## A native answer as a [GSFpsBody.Hit]: empty for a miss, else fraction, normal, point, depth and the collider id in halves.
-# native-twin: GSSimFpsSettle.fill_hit
-static func _hit_of(a: PackedFloat64Array) -> Hit:
-	return _hits.fill_hit(Hit.new(), a) if _hits != null else Hit.new()

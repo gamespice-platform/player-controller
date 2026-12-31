@@ -109,22 +109,16 @@ func end_tick() -> void:
 	_ticks.end_tick(self)
 
 
-# native-twin: GSSimFpsBody.sweep
 func sweep(from: Vector3, motion: Vector3, height: float, radius: float) -> Hit:
-	var nat := _nat()
-	return _hit_of(nat.sweep(from, motion, height, radius, collision_mask, pass_out_mask)) if nat != null else Hit.miss()
+	return _queries.sweep(self, Hit.new(), from, motion, height, radius)
 
 
-# native-twin: GSSimFpsBody.rest_contact
 func rest_contact(at: Vector3, height: float, radius: float) -> Hit:
-	var nat := _nat()
-	return _hit_of(nat.rest_contact(at, height, radius, collision_mask, pass_out_mask)) if nat != null else Hit.miss()
+	return _queries.rest_contact(self, Hit.new(), at, height, radius)
 
 
-# native-twin: GSSimFpsBody.overlaps
 func overlaps(at: Vector3, height: float, radius: float) -> bool:
-	var nat := _nat()
-	return nat != null and nat.overlaps(at, height, radius, collision_mask, pass_out_mask)
+	return _queries.overlaps(self, at, height, radius)
 
 
 ## The same boxes, planes and floor (shared: a sweep only reads them), with this body's masks.
@@ -172,12 +166,6 @@ static func native_world_available() -> bool:
 	return _flat_known == 1 and GSFpsPhysicsBody.native_hull_world_available()
 
 
-## The native body holding this body's world, built and refreshed on demand; null without the library.
-## A box or plane changed in place (not through [method add_box] or [method add_plane]) is not seen: call [method invalidate_native].
-func _nat() -> Object:
-	return _ticks.sync_body(self)
-
-
 func _perf_caches_changed() -> void:
 	if _native != null:
 		_native.set_perf_caches(perf_caches)
@@ -198,35 +186,6 @@ func set_hull_world(world: Object, slot: int) -> bool:
 	return world != null
 
 
-func native_slide(
-	from: Vector3, velocity: Vector3, motion: Vector3, height: float,
-	mode: int, flag: bool, tun: PackedFloat64Array, has_hulls: bool = false, hulls: Array = []
-) -> PackedFloat64Array:
-	var nat := _nat()
-	if nat == null:
-		return PackedFloat64Array()
-	native_ticks += 1
-	return nat.move_slide(from, velocity, motion, height, mode, flag, tun, has_hulls, hulls, collision_mask, pass_out_mask)
-
-
-func native_slide_world(
-	from: Vector3, velocity: Vector3, motion: Vector3, height: float,
-	mode: int, flag: bool, tun: PackedFloat64Array
-) -> PackedFloat64Array:
-	if _slide_known < 0:
-		_slide_known = int(ClassDB.class_has_method(NATIVE_CLASS, &"move_slide_world"))
-	var nat := _nat() if _slide_known == 1 else null
-	if nat == null or not _send_hull_world(nat, 3):
-		return PackedFloat64Array()
-	var r: PackedFloat64Array = nat.move_slide_world(from, velocity, motion, height, mode, flag, tun, collision_mask, pass_out_mask)
-	native_ticks += int(not r.is_empty())
-	return r
-
-
-## 1 when the loaded library slides with the hull world's boxes, 0 when not, -1 unknown.
-static var _slide_known: int = -1
-
-
 func native_tick(
 	phase: int, state: PackedFloat64Array, tun: PackedFloat64Array, hulls_mode: int = 0, hulls: Array = []
 ) -> PackedFloat64Array:
@@ -240,15 +199,3 @@ func native_batch(meta: PackedInt64Array, at: int, hulls_mode: int = 0) -> Objec
 # native-twin: GSSimBodyTicks.native_batch_done
 func native_batch_done(touches: int, blocks: int, stops: int) -> void:
 	_ticks.native_batch_done(self, touches, blocks, stops)
-
-
-## Hands the native body the hull world a mode 3 call gathers from; false when mode 3 has none.
-func _send_hull_world(nat: Object, hulls_mode: int) -> bool:
-	if hulls_mode != 3:
-		return true
-	if _hull_world == null:
-		return false
-	if not _hull_world_sent:
-		nat.set_hull_world(_hull_world, _hull_slot)
-		_hull_world_sent = true
-	return true

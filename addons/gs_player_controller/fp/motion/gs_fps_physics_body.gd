@@ -14,40 +14,16 @@ static func for_node(node: Node3D) -> GSFpsPhysicsBody:
 	return body
 
 
-# native-twin: GSSimFpsBody.sweep
 func sweep(from: Vector3, motion: Vector3, height: float, radius: float) -> Hit:
-	if _space == null and not revalidate():
-		return Hit.miss()
-	var nat := _nat()
-	if nat == null:
-		return Hit.miss()
-	var t := GSFrameCost.now()
-	var before: int = nat.query_count() if t > 0 else 0
-	var h := _hit_of(nat.sweep(from, motion, height, radius, collision_mask, pass_out_mask))
-	_charge_native(&"native_sweep", t, before)
-	return h
+	return _queries.sweep(self, Hit.new(), from, motion, height, radius)
 
 
-# native-twin: GSSimFpsBody.rest_contact
 func rest_contact(at: Vector3, height: float, radius: float) -> Hit:
-	if _space == null and not revalidate():
-		return Hit.miss()
-	var nat := _nat()
-	if nat == null:
-		return Hit.miss()
-	var t := GSFrameCost.now()
-	var before: int = nat.query_count() if t > 0 else 0
-	var h := _hit_of(nat.rest_contact(at, height, radius, collision_mask, pass_out_mask))
-	_charge_native(&"native_rest", t, before)
-	return h
+	return _queries.rest_contact(self, Hit.new(), at, height, radius)
 
 
-# native-twin: GSSimFpsBody.overlaps
 func overlaps(at: Vector3, height: float, radius: float) -> bool:
-	if _space == null and not revalidate():
-		return false
-	var nat := _nat()
-	return nat != null and nat.overlaps(at, height, radius, collision_mask, pass_out_mask)
+	return _queries.overlaps(self, at, height, radius)
 
 
 ## Rest contacts whose normal came back pointing into the surface and was turned round.

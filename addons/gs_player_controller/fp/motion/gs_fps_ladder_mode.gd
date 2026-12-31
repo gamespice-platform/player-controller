@@ -64,27 +64,9 @@ func update(motor: GSFpsMotor, state: GSFpsState) -> void:
 	_native_volumes.ladder(self, motor, state, GSFpsState.Mode.NOCLIP)
 
 
-## The climb itself runs in GameSpice Sim, from the tail [method _native_tail] sends; without the library nobody climbs.
+## The climb itself runs in GameSpice Sim; without the library nobody climbs.
 func _simulate(_state: GSFpsState, _command: GSFpsCommand, _delta: float, _motor: GSFpsMotor) -> void:
 	pass
-
-
-## GameSpice Sim's ladder tail (API 57) for this mode's tick; none for a subclass, whose tick may differ.
-## The jump-off tick is stamped here for a tick that runs in the library.
-func _native_tail(
-	state: GSFpsState, command: GSFpsCommand, motor: GSFpsMotor, out: PackedFloat64Array, at: int
-) -> bool:
-	if get_script() != GSFpsLadderMode:
-		return false
-	var t := motor.tunables
-	var height := t.height_at(state.crouch_fraction)
-	if not write_native_tail(
-		out, at, mode_id, climb_speed, jump_off_speed, reach, dampen, false, t.radius, height, state.pitch, volumes
-	):
-		return false
-	if command.is_pressed(GSFpsCommand.BUTTON_JUMP) and touching(state.position, t.radius, height).size != Vector3.ZERO:
-		_jumped_off_tick = state.tick
-	return true
 
 
 ## -1 not asked yet, else whether GameSpice Sim's whole tick runs a ladder tail ([code]has_ladder[/code]).

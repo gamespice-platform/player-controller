@@ -1,30 +1,11 @@
 extends "gs_fps_motor_slide.gd"
 
-## The columns layout by path, not by its global name, so a run whose class cache predates it still parses.
-const _Cols := preload("../core/gs_fps_state_columns.gd")
-
 ## The motor's native side: the tunables and input rows it hands GameSpice Sim, the answers it writes back, and the rest
 ## stamp that lets a settled walker skip its ground probe. Split out of [GSFpsMotor] for file size; it is the layer
 ## between that and gs_fps_motor_slide.gd, and nothing outside the motor names this script.
 
 
-## The native tick's tunables for this tick, or empty when this tick may not run natively. Edge friction runs
-## natively with a library that has it ([code]GSSimFpsBody.has_edge_friction[/code]), in the whole tick and in the
-## halves, whose end reads it from the full array's tail ([method _native_tick_post]); without it such a motor ticks in
-## script.
-func _native_tick_tun(state: GSFpsState) -> PackedFloat64Array:
-	var mode := int(state._f[_Cols.MODE])
-	if mode != GSFpsState.Mode.GROUND and mode != GSFpsState.Mode.AIR:
-		return PackedFloat64Array()
-	return _native_tun_now()
-
-
-## [method _native_tick_tun] whatever the mode: empty where the motor may not tick natively at all.
-func _native_tun_now() -> PackedFloat64Array:
-	return _glue.tunables(self)
-
-
-## [method _native_tick_tun]'s array and [method _native_full_tun]'s, kept until [member tunables] or one of its values
+## The tick's tunables and the whole array, kept until [member tunables] or one of its values
 ## changes ([member GSFpsTunables.revision]): rebuilding them was a per-tick copy of about 75 values per player.
 var _tun_cache := PackedFloat64Array()
 var _tun_full_cache := PackedFloat64Array()
@@ -39,26 +20,6 @@ var custom_native_ticks: int = 0
 ## The batch settings used by the native motor.
 var _batch_type: Script = GSFpsMotorBatch
 var batch_tun_custom := false
-
-
-## The movement tunables after the tick values.
-func _native_full_tun(tun: PackedFloat64Array) -> PackedFloat64Array:
-	return _glue.full_tunables(self, tun)
-
-
-## The whole tick's input, 55 values from [param o] in [param a] (set by index: a literal built a Variant Array of every value, each tick).
-func _fill_full_in(state: GSFpsState, command: GSFpsCommand, delta: float, a: PackedFloat64Array, o: int) -> void:
-	_glue.fill(self, state, command, delta, a, o, false, true)
-
-
-## The values of [method _fill_full_in]'s row that are not the state's columns, 12..38 of the row starting at [param o]:
-## all a row of [code]GSSimMotorBatch.run_cols[/code] needs beside the columns (there [param o] is 12 before the row's).
-## With [param bits] the row is one of [code]GSSimMotorBatch.run_states[/code]: 13 holds [method batch_rest_bits], and the
-## rest position is the native stamp's.
-func _fill_full_extra(
-	state: GSFpsState, command: GSFpsCommand, delta: float, a: PackedFloat64Array, o: int, bits: bool = false
-) -> void:
-	_glue.fill(self, state, command, delta, a, o, bits, false)
 
 
 ## The effects and tunables cached while the motor has no modifiers.
@@ -86,16 +47,11 @@ var _rest_ground_node: Node3D = null
 var _rest_ground_xform := Transform3D.IDENTITY
 
 
-## The ground collider as a node, or null when it is not one (a stamp then never compares transforms).
-func _ground_node(id: int) -> Node3D:
-	return body.collider_node(id) if id != 0 else null
-
-
 ## After a [constant BATCH_READY] answer: the native body and tunables of the row.
 var batch_body: Object = null
 var batch_tun := PackedFloat64Array()
 ## The clocks and cooldowns of the prepared tick left to GameSpice Sim's row (bit 0), the tick having begun on the ground
-## (bit 1): a fourth meta value for [code]GSSimMotorBatch.run_rows[/code]. Every end but [method batch_apply_cols] runs them here.
+## (bit 1): a fourth meta value for [code]GSSimMotorBatch.run_rows[/code]. Every end but the batch's answer runs them before the tick resumes.
 var batch_clocks: int = 0
 ## The row GameSpice Sim's batch keeps for this motor across ticks (API 49): its slot in [member batch_slot_owner]
 ## ([code]GSSimMotorBatch[/code]), -1 when none; [GSFpsMotorBatch] makes it and the motor gives it back when freed. The
@@ -131,51 +87,12 @@ func batch_slot_name() -> void:
 		var _named: bool = batch_slot_owner.slot_key(batch_slot, batch_key)
 
 
-## Gives back the batch's row ([member batch_slot]), if any.
-func batch_slot_release() -> void:
-	_glue.release(self)
-
-
 func _notification(what: int) -> void:
 	# A RefCounted cannot call its own methods while being deleted, so the slot goes back inline.
 	if what == NOTIFICATION_PREDELETE and batch_slot >= 0 and batch_slot_owner != null:
 		batch_slot_owner.slot_remove(batch_slot)
 		if batch_slot_state != null:
 			batch_slot_state.batch_sink = null
-
-
-## Ends a [constant BATCH_READY] tick with the batch's answer: [param cols] is the state's columns the batch
-## wrote, the answer's position to wall normal and the previous buttons in them; the
-## rest of the answer (flags, counters, the view turn) is read from the 45 values at [param at] in [param out].
-func batch_apply_cols(
-	state: GSFpsState, command: GSFpsCommand, cols: PackedFloat64Array, out: PackedFloat64Array, at: int
-) -> void:
-	batch_clocks = 0
-	_crouch_pending = false
-	body.native_batch_done(int(out[at + 20]), int(out[at + 21]), int(out[at + 22]))
-	# The batch took the columns at add; the yaw is the one column the answer does not write, so the state's stays.
-	var yaw := state._f[_Cols.YAW]
-	state._f = cols
-	if cols[_Cols.YAW] != yaw:
-		state._f[_Cols.YAW] = yaw
-	_rest_valid = false
-	if batch_states:
-		var flags := int(out[at + 12])
-		if flags & EVENTS_KNOWN != 0:
-			batch_events = flags
-		# A row with none of the settle bits (4, 32, 2, 16, 8: the common one) only takes its view turn.
-		if flags & 62 == 0:
-			view_turn = out[at + 39]
-		else:
-			_states_settle(state, cols, out, at)
-	else:
-		_glue.apply_counts(self, state, out, at, false)
-	if surfaces != null:
-		_settle_surface(state)
-	if _body_waits:
-		_body_waits = false
-	else:
-		body.end_tick()
 
 
 ## The rest stamp [code]GSSimMotorBatch.run_states[/code] keeps natively (GameSpice Sim's [code]GSSimMotorState[/code], API 38),
@@ -187,19 +104,19 @@ var _rest_in_script := true
 ## Set by [GSFpsMotorBatch] before [method batch_prepare]: this row goes to [code]run_states[/code].
 var batch_states := false
 ## Set by [GSFpsMotorBatch] before [method batch_prepare] (API 48): a [member batch_states] row may leave its crouch to
-## GameSpice Sim (row bit [constant ROW_CROUCH]); the crouch is then run natively at the row's turn, or by
-## [method batch_crouch_now] on every other end.
+## GameSpice Sim (row bit [constant ROW_CROUCH]); the crouch is then run natively at the row's turn, or
+## before the tick resumes on every other end.
 var batch_crouch := false
 ## The row bit [method GSFpsHullBody.stand_bit] names, read by GameSpice Sim's roster walk for the rows it fills itself.
 var batch_stand_hulls: int = GSFpsHullBody.stand_bit
 ## Set by [GSFpsMotorBatch] before [method batch_prepare] (API 62): a [member batch_states] row leaves its height to
 ## GameSpice Sim (row bit [constant ROW_FILL]), which takes it from the resident row's crouch fraction and answers the
-## command's yaw, so [method batch_apply_cols] keeps the state's columns as they come.
+## command's yaw, so the answer keeps the state's columns as they come.
 var batch_fill := false
 var _crouch_pending := false
 ## The row left opening and closing [member GSFpsMotor.body]'s tick to GameSpice Sim (row bit [constant ROW_BODY], API 75).
 var _body_waits := false
-## Set by the controller at its tick start ([method batch_events_begin], API 47): nothing but the motor
+## Set by the controller at its tick start (API 47): nothing but the motor
 ## has written the state since its end-of-tick snapshot, so a [code]run_states[/code] row may ask GameSpice Sim what the
 ## tick changed (row bit [constant ROW_EVENTS]). [method batch_prepare] adds what it knows: the clocks left to the row,
 ## the height unchanged by the crouch.
@@ -221,74 +138,5 @@ const EVENT_MODE := 128
 const EVENT_Y := 256
 const EVENT_SLIDE := 512
 const EVENT_WALL_RUN := 1024
-## [member batch_events] as the controller's tick end took it ([method batch_events_take]) for [method may_change].
+## [member batch_events] as the controller's tick end took it for [method may_change].
 var tick_events: int = 0
-
-
-## The controller's tick start: clears the events and allows them unless its [param script] overrides
-## [code]_on_pre_simulate[/code] or [param external] velocity is pending.
-func batch_events_begin(script: Script, external: Vector3) -> void:
-	batch_events = 0
-	tick_events = 0
-	batch_before = false
-	var id := script.get_instance_id()
-	if not _Statics.pre_own.has(id):
-		var own := script.get_script_method_list().filter(func(m): return m["name"] == "_on_pre_simulate")
-		_Statics.pre_own[id] = own.size() > 1
-	batch_events_allowed = not _Statics.pre_own[id] and external == Vector3.ZERO
-
-
-## The controller's tick end: moves [member batch_events] to [member tick_events].
-func batch_events_take() -> void:
-	tick_events = batch_events
-	batch_events = 0
-
-
-## Whether the tick may have changed what [param bit] stands for ([constant EVENT_MODE] and the others): true unless the
-## batch said what the tick changed and it was not that.
-func may_change(bit: int) -> bool:
-	return tick_events == 0 or tick_events & bit != 0
-
-
-## This motor's native state for a [code]run_states[/code] row, or null when its rows cannot be ones.
-func batch_motor_state() -> Object:
-	return _glue.motor_state(self)
-
-
-## A [code]run_states[/code] row's value 13: the script's part of rest ok (1: the stamp is valid, the surface the stamped
-## one, the ground node unmoved; a script stamp is handed to the native state first) and [member reuse_settled_ground] (2).
-func batch_rest_bits(state: GSFpsState) -> int:
-	return _glue.rest_bits(self, state)
-
-
-## [method batch_apply_cols]'s flags for a [code]run_states[/code] row: the counters only when flag 32 says one counted,
-## the stamp made natively (flag 8), only its surface kept here.
-func _states_settle(state: GSFpsState, cols: PackedFloat64Array, out: PackedFloat64Array, at: int) -> void:
-	var flags := int(out[at + 12])
-	if flags & 4 != 0:
-		state.surface = &""
-	if flags & 32 != 0:
-		_glue.apply_counts(self, state, out, at, true)
-	else:
-		view_turn = out[at + 39]
-	if flags & 2 != 0:
-		reused_ground_ticks += 1
-	if flags & 16 != 0:
-		GSLog.warn(CHANNEL, "velocity became non-finite; reset to zero")
-	if flags & 8 != 0:
-		settled_ground_ticks += 1
-		_rest_valid = reuse_settled_ground and int(cols[_Cols.MODE]) == GSFpsState.Mode.GROUND
-		_rest_native = true
-		_rest_in_script = false
-		_rest_surface = state.surface
-		_rest_ground_node = _ground_node(state.ground_id)
-		if _rest_ground_node != null:
-			_rest_ground_xform = _rest_ground_node.global_transform
-
-
-# --- Crouch: gs-sim's gs-sim-motor crouch.rs is its twin for the batch ([member batch_crouch]); change both.
-
-## Runs the crouch a prepared row left to GameSpice Sim ([member batch_crouch]) here instead: the row will not go to the
-## batch after all, or is refilled from the state.
-func batch_crouch_now(state: GSFpsState, command: GSFpsCommand, delta: float) -> void:
-	_glue.crouch_now(self, state, command, delta)

@@ -26,10 +26,6 @@ var _gathered: bool = false
 var _in_tick: bool = false
 ## This tick's box list has reached the native body (a slide or a tick half), so the next tick half sends mode 2.
 var _sent: bool = false
-## Sent where the native tick reads no list (modes 2 and 3), instead of a new Array a player a tick; never written.
-var _no_hulls: Array = []
-## GameSpice Sim's sweep over the hulls ([method sweep]).
-var _hull_sweep: RefCounted = GSNativeHooks.make(&"GSSimHullSweep", "players walk through each other")
 
 
 func _perf_caches_changed() -> void:
@@ -80,87 +76,8 @@ func end_tick() -> void:
 	_ticks.end_tick(self)
 
 
-func _sync() -> void:
-	if inner.collision_mask != collision_mask:
-		inner.collision_mask = collision_mask
-	if not is_same(inner.exclude, exclude):
-		inner.exclude = exclude
-	if inner.pass_out_mask != pass_out_mask:
-		inner.pass_out_mask = pass_out_mask
-
-
-func _hull_list() -> Array:
-	if _in_tick and _gathered:
-		return _boxes
-	_boxes = hulls_fn.call() if hulls_fn.is_valid() else []  # perf-lint: allow all injected hull source, once per tick (cached in _boxes)
-	_gathered = _in_tick
-	_sent = false
-	return _boxes
-
-
 func sweep(from: Vector3, motion: Vector3, height: float, radius: float) -> Hit:
-	if inner != null:
-		_sync()
-	var world: Hit = inner.sweep(from, motion, height, radius) if inner != null else Hit.miss()
-	if world.hit:
-		world_touches += 1
-	var boxes := _hull_list()
-	if boxes.is_empty():
-		return world
-	var hit: PackedFloat64Array = _hull_sweep.sweep(boxes, from, motion, height, radius, world.fraction if world.hit else INF)
-	if hit.is_empty():
-		return world
-	hull_stops += 1
-	hull_blocks += 1
-	return _hit_of(hit)
-
-
-## The inner body's native slide with this tick's hulls as boxes; the counters come back to this body's.
-func native_slide(
-	from: Vector3, velocity: Vector3, motion: Vector3, height: float,
-	mode: int, flag: bool, tun: PackedFloat64Array, has_hulls: bool = false, _hulls: Array = []
-) -> PackedFloat64Array:
-	# A hull body wrapping another one keeps the script path: one box list per call.
-	if inner == null or has_hulls:
-		return PackedFloat64Array()
-	_sync()
-	var r: PackedFloat64Array
-	# Outside a tick (a push volume after it) nothing is gathered yet: the hull world knows who stands where.
-	if hull_world != null and not _in_tick and slide_world and _slides_stock():
-		r = inner.native_slide_world(from, velocity, motion, height, mode, flag, tun)
-	if r.is_empty():
-		r = inner.native_slide(from, velocity, motion, height, mode, flag, tun, true, _hull_list())
-	if r.size() >= 13:
-		_sent = _in_tick
-		world_touches += int(r[10])
-		hull_blocks += int(r[11])
-		hull_stops += int(r[12])
-	return r
-
-
-## Whether a slide outside a tick takes its boxes from [member hull_world] (a suite turns it off to compare).
-static var slide_world: bool = true
-const SLIDE_METHODS: Array[StringName] = [&"native_slide", &"_sync"]
-var _slides_for: GSFpsBody = null
-var _slides: bool = false
-
-
-## Whether [member inner] answers a slide with its stock method: a game's override wins.
-# hot-script: compares one reference; scripts are looked at once per wrapped body
-func _slides_stock() -> bool:
-	if _slides_for != inner:
-		_slides_for = inner
-		var stock := _stock_inner()
-		_slides = stock != null and _own_count(inner.get_script(), SLIDE_METHODS) == _own_count(stock, SLIDE_METHODS)
-	return _slides
-
-
-## The stock script [member inner] is or extends, or null.
-# hot-script: once per wrapped body, for _slides_stock
-func _stock_inner() -> Script:
-	if inner is GSFpsPhysicsBody:
-		return GSFpsPhysicsBody
-	return GSFpsFlatBody if inner is GSFpsFlatBody else null
+	return _queries.sweep(self, Hit.new(), from, motion, height, radius)
 
 
 ## The inner body's native tick half with this tick's hulls; sent once a tick, then reused natively.
@@ -186,17 +103,11 @@ func native_batch_done(touches: int, blocks: int, stops: int) -> void:
 
 
 func overlaps(at: Vector3, height: float, radius: float) -> bool:
-	if inner == null:
-		return false
-	_sync()
-	return inner.overlaps(at, height, radius)
+	return _queries.overlaps(self, at, height, radius)
 
 
 func rest_contact(at: Vector3, height: float, radius: float) -> Hit:
-	if inner == null:
-		return Hit.miss()
-	_sync()
-	return inner.rest_contact(at, height, radius)
+	return _queries.rest_contact(self, Hit.new(), at, height, radius)
 
 
 func describe() -> Dictionary:

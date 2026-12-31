@@ -3,7 +3,6 @@ extends RefCounted
 ## State and the modifier, mode and surface registries of [GSFpsMotor], kept apart so the simulation file stays small.
 
 const CHANNEL := "fps.motor"
-const _Statics := preload("gs_fps_motor_statics.gd")
 
 ## Fraction of a sweep's length treated as untrustworthy at its far end.
 ## cast_motion's tolerance is relative to the sweep: on the 35 cm snap probe it can place the player
@@ -160,14 +159,9 @@ var perf_caches: bool = true:
 static var profile: bool = false
 static var phase_us := PackedInt64Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 const PHASES: Array[String] = ["timers+mods", "crouch", "depenetrate", "ground-start", "jump", "walls", "forces", "move", "ground-end", "other", "", ""]
+## When the last phase ended; written by GameSpice Sim while [member profile] is on.
 var _lap_at: int = 0
 
-
-## Charges the time since the last lap to [param phase]. Call only under [code]if profile[/code].
-func _lap(phase: int) -> void:
-	var now := Time.get_ticks_usec()
-	phase_us[phase] += now - _lap_at
-	_lap_at = now
 
 var _rest_valid: bool = false
 var _rest_position: Vector3
@@ -330,13 +324,3 @@ func surface() -> GSFpsSurface:
 ## Overridden by [GSFpsMotor]; declared here for the native tick below it in the chain.
 func _settle_surface(_state: GSFpsState) -> void:
 	pass
-
-
-func _resolve_surface(state: GSFpsState) -> void:
-	if surfaces == null:
-		return
-
-	var id := state.surface
-	_surface = surfaces.get_surface(id)
-
-

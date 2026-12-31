@@ -32,66 +32,8 @@ static func native_available() -> bool:
 	return _native_known == 1
 
 
-## The native body to ask, synced to this one's space and exclusions; null without the library.
-func _nat() -> Object:
-	return _ticks.sync_body(self)
-
-
 ## Slides run natively in one call ([method native_slide]), for a suite's check.
 static var native_slides: int = 0
-
-
-func native_slide(
-	from: Vector3, velocity: Vector3, motion: Vector3, height: float,
-	mode: int, flag: bool, tun: PackedFloat64Array, has_hulls: bool = false, hulls: Array = []
-) -> PackedFloat64Array:
-	if _space == null and not revalidate():
-		return PackedFloat64Array()
-	var nat := _nat()
-	if nat == null:
-		return PackedFloat64Array()
-	native_slides += 1
-	var t := GSFrameCost.now()
-	var before: int = nat.query_count() if t > 0 else 0
-	var r: PackedFloat64Array = nat.move_slide(
-		from, velocity, motion, height, mode, flag, tun, has_hulls, hulls, collision_mask, pass_out_mask
-	)
-	_charge_native(&"native_slide", t, before)
-	return r
-
-
-func native_slide_world(
-	from: Vector3, velocity: Vector3, motion: Vector3, height: float,
-	mode: int, flag: bool, tun: PackedFloat64Array
-) -> PackedFloat64Array:
-	if _hull_world == null or (_space == null and not revalidate()):
-		return PackedFloat64Array()
-	var nat := _nat()
-	if nat == null or not _slides_world(nat):
-		return PackedFloat64Array()
-	var t := GSFrameCost.now()
-	var before: int = nat.query_count() if t > 0 else 0
-	var r: PackedFloat64Array = nat.move_slide_world(from, velocity, motion, height, mode, flag, tun, collision_mask, pass_out_mask)
-	native_slides += int(not r.is_empty())
-	_charge_native(&"native_slide", t, before)
-	return r
-
-
-## 1 when the loaded library slides with the hull world's boxes ([code]move_slide_world[/code]), 0 when not, -1 unknown.
-static var _slide_known: int = -1
-
-
-## Hands [param nat] the hull world for a slide; false with a library that cannot slide with it.
-# hot-script: sends the hull world once per body; the slide is GSSimFpsBody.move_slide_world
-func _slides_world(nat: Object) -> bool:
-	if _slide_known < 0:
-		_slide_known = int(ClassDB.class_has_method(NATIVE_CLASS, &"move_slide_world"))
-	if _slide_known == 0:
-		return false
-	if not _hull_world_sent:
-		nat.set_hull_world(_hull_world, _hull_slot)
-		_hull_world_sent = true
-	return true
 
 
 ## Tick halves run natively ([method native_tick]), for a suite's check.
@@ -226,12 +168,6 @@ func _perf_caches_changed() -> void:
 static var cost_system: StringName = &"p_controller"
 
 
-## Charges a native call to GSFrameCost as [param kind], counting the engine queries it ran; a no-op while off.
-func _charge_native(kind: StringName, t: int, before: int) -> void:
-	if t > 0:
-		GSFrameCost.add_query(cost_system, kind, t, maxi(_native.query_count() - before, 1))
-
-
 ## Whether physics runs on its own thread (`physics/3d/run_on_separate_thread`, GameSpice Server Deploy's `sv_physics_thread`):
 ## the space is then reachable only inside the physics step. Read at startup; a suite sets it to drive that path.
 static var threaded_physics: bool = bool(ProjectSettings.get_setting("physics/3d/run_on_separate_thread", false))
@@ -269,27 +205,6 @@ func is_bound() -> bool:
 
 ## The node this body was bound to, so a stale space can be recovered.
 var _owner: Node3D = null
-
-
-## Re-binds to the node's current space. Returns whether a space is available.
-## The handle is cached but does not survive a scene change, and a dead one answers every query "nothing there", which looks like falling through a loaded level.
-func revalidate() -> bool:
-	if _owner == null or not _owner.is_inside_tree():
-		return false
-
-	if threaded_physics and not Engine.is_in_physics_frame():
-		return false
-
-	var space := _owner.get_world_3d().direct_space_state  # perf-lint: allow singleton_lookup only while the space is unknown
-
-	if space == null:
-		return false
-
-	if space != _space:
-		_space = space
-		GSLog.debug(CHANNEL, "re-bound to a new physics space")
-
-	return true
 
 
 var _in_tick: bool = false
