@@ -8,7 +8,7 @@ extends RefCounted
 const NOCLIP := &"admin_noclip"
 const FREEZE := &"admin_freeze"
 
-## Held by somebody allowed to toggle noclip with the key; see [method set_noclip_permit].
+## Held by somebody allowed to toggle noclip with the key.
 const NOCLIP_PERMIT := &"admin_noclip_permit"
 
 ## Speed multipliers an admin can put somebody on. 1.0 is "none" and is not a step.
@@ -120,29 +120,6 @@ static func set_noclip(controller: GSFpsController, on: bool) -> GSResult:
 	return GSResult.success(false)
 
 
-## Lets a player toggle noclip with the key (or takes it away, dropping them out of noclip).
-static func set_noclip_permit(controller: GSFpsController, on: bool) -> GSResult:
-	var usable := _ready_on(controller)
-
-	if not usable.ok:
-		return usable
-
-	if on:
-		controller.add_modifier(NOCLIP_PERMIT)
-		return GSResult.success(true)
-
-	controller.remove_modifier(NOCLIP_PERMIT)
-	if controller.state.mode == GSFpsState.Mode.NOCLIP and not controller.has_modifier(NOCLIP):
-		controller.state.mode = GSFpsState.Mode.AIR
-		controller.state.velocity = Vector3.ZERO
-
-	return GSResult.success(false)
-
-
-static func has_noclip_permit(controller: GSFpsController) -> bool:
-	return controller != null and controller.has_modifier(NOCLIP_PERMIT)
-
-
 static func set_frozen(controller: GSFpsController, on: bool) -> GSResult:
 	var usable := _ready_on(controller)
 
@@ -234,16 +211,7 @@ static func _step_of(controller: GSFpsController, steps: Array, speed: bool) -> 
 	if controller == null:
 		return 1.0
 
-	# No modifier at all is the usual case, and every step's id is built as a string and
-	# looked up only to be found absent. Per player per tick, from a game's timer.
-	if controller.state.modifiers.is_empty():
-		return 1.0
-
-	for step in steps:
-		if controller.has_modifier(speed_id(float(step)) if speed else gravity_id(float(step))):
-			return float(step)
-
-	return 1.0
+	return GSSimFpsModifiers.step_of(controller, PackedFloat64Array(steps), speed)
 
 
 static func _ready_on(controller: GSFpsController) -> GSResult:

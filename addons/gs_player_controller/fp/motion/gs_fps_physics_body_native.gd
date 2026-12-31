@@ -16,7 +16,7 @@ var query_count: int:
 			_native.set_query_count(value)
 
 ## GameSpice Sim's native body ([code]GSSimFpsBody[/code], the [code]motor[/code] module): every sweep, rest contact, overlap and motor tick of this body.
-## The motor's collide-and-slide runs there too ([method native_slide]).
+## The motor's collide-and-slide runs there too.
 const NATIVE_CLASS := &"GSSimFpsBody"
 
 static var _native_known: int = -1
@@ -32,7 +32,7 @@ static func native_available() -> bool:
 	return _native_known == 1
 
 
-## Slides run natively in one call ([method native_slide]), for a suite's check.
+## Slides run natively in one call, for a suite's check.
 static var native_slides: int = 0
 
 
@@ -175,7 +175,7 @@ static var threaded_physics: bool = bool(ProjectSettings.get_setting("physics/3d
 
 ## Binds to the physics space [param node] lives in. A scene change invalidates the handle, so [method is_bound] is checked before use.
 ## A body made between ticks on a threaded server (a join, a module load) binds without the handle, which would be an engine
-## error there; every query entry point fetches it through [method revalidate], inside the step.
+## error there; GameSpice Sim fetches it at the first query inside the step.
 func bind(node: Node3D) -> GSResult:
 	if node == null or not node.is_inside_tree():
 		return GSResult.fail(

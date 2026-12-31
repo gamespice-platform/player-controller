@@ -187,20 +187,7 @@ func reserve(n: int) -> void:
 		_grow(_count + n)
 
 
-## Counts a row GameSpice Sim started, and ran when [param ran], outside this batch's own calls (API 85).
-# hot-script: counters beside the native call
-func count_lane(body_opened: bool, ran: bool) -> void:
-	steady += 1
-	opened += int(body_opened)
-	if ran:
-		runs += 1
-		rows += 1
-		cols_runs += 1
-		state_runs += 1
-		finish_runs += 1
-
-
-## [method count_lane] of [param begun] rows at once, [param bodies_opened] with their body opened and [param ran] run (API 88).
+## Counts [param begun] rows GameSpice Sim started outside this batch's own calls, [param bodies_opened] with their body opened and [param ran] run (API 88).
 # hot-script: counters beside the native call
 func count_lanes(begun: int, bodies_opened: int, ran: int) -> void:
 	steady += begun
@@ -311,10 +298,6 @@ func _take_native() -> void:
 	_body_ok = _fill_ok and ClassDB.class_has_method(NATIVE_CLASS, &"row_body")
 	_stale_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"slot_stale")
 	_finish_ok = _states_ok and ClassDB.class_has_method(NATIVE_CLASS, &"run_slots_into")
-
-
-func _take_back(row: int) -> void:
-	_native_rows.take_back(self, row)
 
 
 func _run(row: int) -> void:
