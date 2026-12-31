@@ -51,42 +51,10 @@ func _record_event_row(rows: GSFpsTickEvents) -> void:
 ## controller's [member event_entity]), in table order, with the side effects the at-once path has (the view's step,
 ## the sampler's turn); answers the cursor after them.
 func dispatch_events(events: GSFpsTickEvents, cursor: int) -> int:
-	var ints := events.ints
-	var floats := events.floats
-	var count := events.count
-	if cursor >= count:
-		return cursor
-	var e := ints[cursor * GSFpsTickEvents.INTS]
-	while cursor < count:
-		var i := cursor * GSFpsTickEvents.INTS
-		if ints[i] != e:
-			break
-		var f := floats[cursor * GSFpsTickEvents.FLOATS]
-		match ints[i + 1]:
-			GSFpsTickEvents.Kind.MODE_CHANGED:
-				mode_changed.emit(ints[i + 2], ints[i + 3])  # perf-lint: allow emit_in_loop the batched dispatch point: one public signal per recorded event, after the tick
-			GSFpsTickEvents.Kind.LANDED:
-				landed.emit(f)  # perf-lint: allow emit_in_loop the batched dispatch point: one public signal per recorded event, after the tick
-			GSFpsTickEvents.Kind.JUMPED:
-				jumped.emit()  # perf-lint: allow emit_in_loop the batched dispatch point: one public signal per recorded event, after the tick
-			GSFpsTickEvents.Kind.STEPPED_UP:
-				_step_up(f)
-			GSFpsTickEvents.Kind.CROUCH_CHANGED:
-				crouch_changed.emit(ints[i + 2] != 0)  # perf-lint: allow emit_in_loop the batched dispatch point: one public signal per recorded event, after the tick
-			GSFpsTickEvents.Kind.SLIDE_CHANGED:
-				slide_changed.emit(ints[i + 2] != 0)  # perf-lint: allow emit_in_loop the batched dispatch point: one public signal per recorded event, after the tick
-			GSFpsTickEvents.Kind.LAUNCHED:
-				launched.emit()  # perf-lint: allow emit_in_loop the batched dispatch point: one public signal per recorded event, after the tick
-			GSFpsTickEvents.Kind.DASHED:
-				dashed.emit()  # perf-lint: allow emit_in_loop the batched dispatch point: one public signal per recorded event, after the tick
-			GSFpsTickEvents.Kind.WALL_JUMPED:
-				wall_jumped.emit()  # perf-lint: allow emit_in_loop the batched dispatch point: one public signal per recorded event, after the tick
-			GSFpsTickEvents.Kind.WALL_RUN_CHANGED:
-				wall_run_changed.emit(ints[i + 2] != 0)  # perf-lint: allow emit_in_loop the batched dispatch point: one public signal per recorded event, after the tick
-			GSFpsTickEvents.Kind.VIEW_TURNED:
-				_view_turn(f)
-		cursor += 1
-	return cursor
+	return _event_loop.emit_events(self, events, cursor)
+
+
+static var _event_loop := GSSimControllerBatch.new()
 
 
 func _step_up(gained: float) -> void:

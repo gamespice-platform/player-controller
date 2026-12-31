@@ -167,14 +167,7 @@ func native() -> Object:
 ## Starts a players' loop of ticks [param delta] long; false when GameSpice Sim has no batch (the game ticks each player itself).
 # hot-script: once a loop, readies GSSimMotorBatch
 func start(delta: float) -> bool:
-	if _native_rows == null or (_native == null and delta <= 0.0):
-		return false
-	if _native == null:
-		_native = ClassDB.instantiate(NATIVE_CLASS)
-		_take_native()
-	_flags.batch_flags(self)
-	_native_rows.begin(self, delta, GSFpsTickEvents.native_slots, Vector2i(_SLOT, _OUT))
-	return true
+	return _native_rows.start_batch(self, delta, GSFpsTickEvents.native_slots)
 
 
 ## Adds [param motor]'s tick and runs its start; the row to [method finish]. [param delta] above zero is this row's tick
@@ -185,20 +178,7 @@ func add(motor: GSFpsMotor, state: GSFpsState, command: GSFpsCommand, delta: flo
 
 ## Every per-row array at [param n] rows.
 func _grow(n: int) -> void:
-	_motors.resize(n)
-	_states.resize(n)
-	_commands.resize(n)
-	_bodies.resize(n)
-	_tuns.resize(n)
-	_stage.resize(n)
-	_deltas.resize(n)
-	_meta.resize(n * _meta_len)
-	_cols.resize(n)
-	_cols_new.resize(n)
-	_slots.resize(n)
-	_extra.resize(n * COLS_EXTRA)
-	_sent_position.resize(n)
-	_sent_velocity.resize(n)
+	_native_rows.grow_batch(self, n)
 
 
 ## Makes room for [param n] more rows, for a caller that fills them itself (API 76).
@@ -295,11 +275,7 @@ func post_row(row: int, into: PackedFloat64Array, at: int) -> bool:
 ## The player of row [param row] will not tick after all (it died since [method add]). The start of its tick stays run:
 ## the tick is counted and the stance moved, which the loop one player after another would not have done.
 func skip(row: int) -> void:
-	if _stage[row] == GSFpsMotor.BATCH_DONE:
-		return
-	_take_back(row)
-	_stage[row] = GSFpsMotor.BATCH_DONE
-	_motors[row].batch_cancel(_states[row], _commands[row], _deltas[row])
+	_native_rows.skip_row(self, row)
 
 
 ## The player of row [param row] ended its tick somewhere else than its motor left it, or died: the rows after it run again.
