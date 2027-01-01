@@ -279,10 +279,12 @@ func modifier_at(index: int) -> GSFpsModifier:
 static var _modifiers: Object = GSNativeHooks.make(&"GSSimFpsModifiers", "movement modifiers are unavailable")
 
 
+# hot-script: rules runs on an event. Per-tick work here: WRITE IT IN RUST.
 func add_modifier(state: GSFpsState, id: StringName) -> bool:
 	return _modifiers.add_modifier(self, state, id)
 
 
+# hot-script: rules runs on an event. Per-tick work here: WRITE IT IN RUST.
 func remove_modifier(state: GSFpsState, id: StringName) -> bool:
 	return _modifiers.remove_modifier(self, state, id)
 

@@ -50,19 +50,21 @@ func _record_event_row(rows: GSFpsTickEvents) -> void:
 ## Emits the events of [param events] from [param cursor] on that belong to the entity at [param cursor] (this
 ## controller's [member event_entity]), in table order, with the side effects the at-once path has (the view's step,
 ## the sampler's turn); answers the cursor after them.
-func dispatch_events(events: GSFpsTickEvents, cursor: int) -> int:
+func dispatch_events(events: GSFpsTickEvents, cursor: int) -> int:  # hot-script: hook asked only for a subclass that overrides it. Per-tick work here: WRITE IT IN RUST.
 	return _event_loop.emit_events(self, events, cursor)
 
 
 static var _event_loop := GSSimControllerBatch.new()
 
 
+# hot-script: hook asked only for a subclass that overrides it. Per-tick work here: WRITE IT IN RUST.
 func _step_up(gained: float) -> void:
 	if view != null:
 		view.note_step_up(gained)
 	stepped_up.emit(gained)
 
 
+# hot-script: hook asked only for a subclass that overrides it. Per-tick work here: WRITE IT IN RUST.
 func _view_turn(degrees: float) -> void:
 	view_turned.emit(degrees)
 	if sampler != null:

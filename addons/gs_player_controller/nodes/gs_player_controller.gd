@@ -110,6 +110,7 @@ func transform_3d() -> Transform3D:
 	return _read_transform()
 
 
+# hot-script: hook asked only for a subclass that overrides it. Per-tick work here: WRITE IT IN RUST.
 func velocity() -> Vector3:
 	return _read_velocity()
 
@@ -119,6 +120,7 @@ func speed() -> float:
 
 
 ## Where a camera or a weapon should be. Defaults to the body transform; a first-person controller overrides it with the eye height.
+# hot-script: hook asked only for a subclass that overrides it. Per-tick work here: WRITE IT IN RUST.
 func eye_transform() -> Transform3D:
 	return _read_transform()
 
@@ -154,6 +156,7 @@ func _apply_intent(_intent: GSPlayerIntent, _delta: float) -> void:
 	pass
 
 
+# hot-script: hook asked only for a subclass that overrides it. Per-tick work here: WRITE IT IN RUST.
 func _read_transform() -> Transform3D:
 	var b := player().body() if is_bound() else null
 

@@ -181,6 +181,7 @@ func set_scales(speed: float, jump: float) -> void:
 
 
 ## Moves the player, through whichever controller is driving. See [method GSPlayerController.place].
+# hot-script: rules runs when a prop is placed. Per-tick work here: WRITE IT IN RUST.
 func place(to: Transform3D, keep_velocity: bool = false) -> void:
 	var c := active_controller()
 

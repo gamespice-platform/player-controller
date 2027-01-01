@@ -292,6 +292,7 @@ func move_flags() -> int:
 	return f
 
 
+# hot-script: hook asked only for a subclass that overrides it. Per-tick work here: WRITE IT IN RUST.
 func speed() -> float:
 	return velocity.length()
 
@@ -303,6 +304,7 @@ func horizontal_speed() -> float:
 
 
 ## Sets [member batch_dirty] and tells [member batch_sink]. Call it only when the flag is not set.
+# hot-script: hook for script setters and copies; Rust marks its own row. Per-tick work here: WRITE IT IN RUST.
 func mark_dirty() -> void:
 	batch_dirty = true
 	if batch_sink != null:
@@ -328,6 +330,7 @@ func copy_from(other: GSFpsState) -> void:
 
 ## The state's [GSFpsStateColumns] values: the array itself, so a write to it is a write to the state. Set [member batch_dirty]
 ## after writing one.
+# hot-script: hook asked only for a subclass that overrides it. Per-tick work here: WRITE IT IN RUST.
 func columns() -> PackedFloat64Array:
 	return _f
 

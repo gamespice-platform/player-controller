@@ -80,5 +80,6 @@ func rest(controller: GSFpsController, took: int, tick_number: int, delta: float
 
 
 ## A lane for [param controller], and an end to those of players since freed.
+# hot-script: rules runs on a join. Per-tick work here: WRITE IT IN RUST.
 func _open(controller: GSFpsController, id: int) -> void:
 	_driver.open_lane(self, controller, id)

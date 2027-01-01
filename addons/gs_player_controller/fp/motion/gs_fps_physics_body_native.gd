@@ -115,6 +115,7 @@ func set_hull_world(world: Object, slot: int) -> bool:
 
 
 ## Whether [method set_trace_world] can work: the loaded library has GameSpice Sim's collision mirror ([code]GSSimTraceMirror[/code]) and the native body takes it.
+# hot-script: rules set up once. Per-tick work here: WRITE IT IN RUST.
 static func native_trace_world_available() -> bool:
 	if _trace_known < 0:
 		_trace_known = 1 if ClassDB.class_exists(&"GSSimTraceMirror") and ClassDB.class_has_method(NATIVE_CLASS, &"set_trace_mirror") else 0
@@ -130,7 +131,7 @@ var _trace_world_sent: bool = true
 ## Answers this body's native queries from a built [code]GSSimTraceMirror[/code] (the map's collision mirror) in place of the physics space; null goes back to the space.
 ## Every machine that predicts this body must be given the same mirror, or prediction disagrees with the server.
 ## Returns whether the mirror is in use (false when the library lacks it). Resent when the native body is rebuilt.
-func set_trace_world(world: Object) -> bool:
+func set_trace_world(world: Object) -> bool:  # hot-script: rules set up once. Per-tick work here: WRITE IT IN RUST.
 	if world != null and not native_trace_world_available():
 		world = null
 	if world != _trace_world:

@@ -520,6 +520,7 @@ func _publish() -> void:
 
 ## Moves the player, discarding velocity and smoothing.
 ## Under GameSpice Net this is server-authoritative: a client that teleported itself is corrected on the next snapshot.
+# hot-script: rules runs on an event. Per-tick work here: WRITE IT IN RUST.
 func teleport(
 	position: Vector3,
 	yaw: float = NAN,
@@ -590,6 +591,7 @@ func _apply_intent(intent: GSPlayerIntent, delta: float) -> void:
 
 ## The state's angles are degrees and everything on the base is radians.
 ## Every override below converts; a handover to a third-person controller would otherwise rotate the player by a factor of 57.
+# hot-script: hook asked only for a subclass that overrides it. Per-tick work here: WRITE IT IN RUST.
 func _read_transform() -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, deg_to_rad(state.yaw)), state.position)
 
