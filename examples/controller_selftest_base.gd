@@ -76,7 +76,7 @@ func _test_space_query_audit() -> void:
 	var tps := FileAccess.get_file_as_string("res://addons/gs_player_controller/tp/nodes/gs_tps_controller.gd")
 	_check(tps.count("_apply_intent(") == 1, "GSTpsController._apply_intent has no caller of its own: only simulate reaches it")
 	var fps := FileAccess.get_file_as_string("res://addons/gs_player_controller/fp/nodes/gs_fps_controller.gd")
-	_check(_func_body(fps, "func _physics_process(").contains("simulate_tick("), "GSFpsController runs its own ticks from _physics_process")
+	_check(fps.contains("add_child(_clock,") and fps.contains("_clock.set_physics_process(drive == Drive.LOCAL)"), "GSFpsController runs its own ticks from its physics clock")
 
 
 func _section(title: String) -> void:
