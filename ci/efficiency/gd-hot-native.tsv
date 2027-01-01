@@ -3,7 +3,6 @@
 addons/gs_player_controller/core/gs_player_body_rules.gd::blocks::hot_gdscript	1
 addons/gs_player_controller/core/gs_player_body_rules.gd::mask::hot_gdscript	1
 addons/gs_player_controller/core/gs_player_hull_view.gd::_check_grid::hot_gdscript	3
-addons/gs_player_controller/core/gs_player_hull_view.gd::_take_native::hot_gdscript	5
 addons/gs_player_controller/core/gs_player_hull_view.gd::around::hot_gdscript	4
 addons/gs_player_controller/core/gs_player_hull_view.gd::begin_view::hot_gdscript	4
 addons/gs_player_controller/core/gs_player_hull_view.gd::bracket_for::hot_gdscript	3
@@ -13,7 +12,6 @@ addons/gs_player_controller/core/gs_player_hull_view.gd::record::hot_gdscript	7
 addons/gs_player_controller/core/gs_player_hull_view.gd::resolve::hot_gdscript	9
 addons/gs_player_controller/core/gs_player_hull_view.gd::ring_at::hot_gdscript	1
 addons/gs_player_controller/core/gs_player_hull_view.gd::ring_near::hot_gdscript	2
-addons/gs_player_controller/core/gs_player_hull_view.gd::set_wire_grid::hot_gdscript	3
 addons/gs_player_controller/core/gs_player_intent.gd::copy_intent::hot_gdscript	11
 addons/gs_player_controller/core/gs_player_intent.gd::diff_from::hot_gdscript	2
 addons/gs_player_controller/core/gs_player_intent.gd::holding::hot_gdscript	1
@@ -35,12 +33,8 @@ addons/gs_player_controller/core/gs_player_look.gd::set_angles::hot_gdscript	2
 addons/gs_player_controller/core/gs_player_view_rules.gd::allows_first::hot_gdscript	1
 addons/gs_player_controller/core/gs_player_view_rules.gd::allows_mode::hot_gdscript	1
 addons/gs_player_controller/core/gs_player_view_rules.gd::allows_third::hot_gdscript	1
-addons/gs_player_controller/core/gs_player_view_rules.gd::may_toggle::hot_gdscript	1
 addons/gs_player_controller/core/gs_player_view_rules.gd::own_body::hot_gdscript	1
-addons/gs_player_controller/core/gs_player_view_rules.gd::refusal::hot_gdscript	6
-addons/gs_player_controller/core/gs_player_view_rules.gd::resolve::hot_gdscript	6
 addons/gs_player_controller/core/gs_player_view_rules.gd::shows_own_legs::hot_gdscript	1
-addons/gs_player_controller/core/gs_player_view_rules.gd::toggled::hot_gdscript	1
 addons/gs_player_controller/fp/core/gs_fps_admin_modifiers.gd::_step_of::hot_gdscript	3
 addons/gs_player_controller/fp/core/gs_fps_admin_modifiers.gd::gravity_id::hot_gdscript	1
 addons/gs_player_controller/fp/core/gs_fps_admin_modifiers.gd::speed_id::hot_gdscript	1
@@ -64,7 +58,6 @@ addons/gs_player_controller/fp/core/gs_fps_modifier.gd::make::hot_gdscript	3
 addons/gs_player_controller/fp/core/gs_fps_state.gd::airborne_seconds::hot_gdscript	1
 addons/gs_player_controller/fp/core/gs_fps_state.gd::came_off_wall::hot_gdscript	1
 addons/gs_player_controller/fp/core/gs_fps_state.gd::columns::hot_gdscript	1
-addons/gs_player_controller/fp/core/gs_fps_state.gd::copy_from::hot_gdscript	12
 addons/gs_player_controller/fp/core/gs_fps_state.gd::divergence::hot_gdscript	3
 addons/gs_player_controller/fp/core/gs_fps_state.gd::duplicate_state::hot_gdscript	3
 addons/gs_player_controller/fp/core/gs_fps_state.gd::equals::hot_gdscript	29
@@ -91,12 +84,10 @@ addons/gs_player_controller/fp/motion/gs_fps_body.gd::overlaps::hot_gdscript	2
 addons/gs_player_controller/fp/motion/gs_fps_body.gd::rest_contact::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_body.gd::set_hull_world::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_flat_body.gd::_perf_caches_changed::hot_gdscript	2
-addons/gs_player_controller/fp/motion/gs_fps_flat_body.gd::add_box::hot_gdscript	3
 addons/gs_player_controller/fp/motion/gs_fps_flat_body.gd::add_plane::hot_gdscript	3
 addons/gs_player_controller/fp/motion/gs_fps_flat_body.gd::add_step::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_flat_body.gd::box_id::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_flat_body.gd::invalidate_native::hot_gdscript	1
-addons/gs_player_controller/fp/motion/gs_fps_flat_body.gd::native_world_available::hot_gdscript	3
 addons/gs_player_controller/fp/motion/gs_fps_flat_body.gd::plane_id::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_flat_body.gd::ramp_height::hot_gdscript	6
 addons/gs_player_controller/fp/motion/gs_fps_flat_body.gd::set_hull_world::hot_gdscript	7
@@ -146,7 +137,6 @@ addons/gs_player_controller/fp/motion/gs_fps_motor_native.gd::batch_slot_name::h
 addons/gs_player_controller/fp/motion/gs_fps_motor_slide.gd::invalidate_probe_cache::hot_gdscript	3
 addons/gs_player_controller/fp/motion/gs_fps_motor_slide.gd::would_overlap::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_motor_walls.gd::_capsule_centre::hot_gdscript	1
-addons/gs_player_controller/fp/motion/gs_fps_motor_walls.gd::_height::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_motor_walls.gd::_view_basis::hot_gdscript	9
 addons/gs_player_controller/fp/motion/gs_fps_motor_walls.gd::forward_for::hot_gdscript	2
 addons/gs_player_controller/fp/motion/gs_fps_motor_walls.gd::wall_heading_of::hot_gdscript	2
@@ -155,10 +145,6 @@ addons/gs_player_controller/fp/motion/gs_fps_move_mode.gd::_uses_crouch::hot_gds
 addons/gs_player_controller/fp/motion/gs_fps_physics_body.gd::collider_node::hot_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::_perf_caches_changed::hot_gdscript	2
 addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::is_bound::hot_gdscript	1
-addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::native_available::hot_gdscript	3
-addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::native_full_available::hot_gdscript	3
-addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::native_hull_world_available::hot_gdscript	3
-addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::native_tick_available::hot_gdscript	3
 addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::native_trace_world_available::hot_gdscript	3
 addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::set_hull_world::hot_gdscript	7
 addons/gs_player_controller/fp/motion/gs_fps_physics_body_native.gd::set_static_world::hot_gdscript	3
@@ -208,7 +194,6 @@ addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::set_mode::hot_gdscrip
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::set_pass_out_layers::hot_gdscript	3
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::set_style::hot_gdscript	11
 addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::simulate_tick::hot_gdscript	1
-addons/gs_player_controller/fp/nodes/gs_fps_controller.gd::simulator::hot_gdscript	3
 addons/gs_player_controller/fp/nodes/gs_fps_controller_batch.gd::open_lane::hot_gdscript	10
 addons/gs_player_controller/fp/nodes/gs_fps_controller_batch.gd::resize::hot_gdscript	6
 addons/gs_player_controller/fp/nodes/gs_fps_controller_collider.gd::_apply_collider::hot_gdscript	1
@@ -227,7 +212,6 @@ addons/gs_player_controller/fp/nodes/gs_fps_controller_signals.gd::apply_externa
 addons/gs_player_controller/fp/nodes/gs_fps_controller_signals.gd::has_external_velocity::hot_gdscript	1
 addons/gs_player_controller/fp/nodes/gs_fps_roster_walk.gd::tick::hot_gdscript	1
 addons/gs_player_controller/fp/nodes/gs_fps_sampler.gd::_apply_sprint_toggle::hot_gdscript	3
-addons/gs_player_controller/fp/nodes/gs_fps_sampler.gd::look_at_angles::hot_gdscript	3
 addons/gs_player_controller/fp/nodes/gs_fps_sampler.gd::look_now::hot_gdscript	2
 addons/gs_player_controller/fp/nodes/gs_fps_sampler.gd::missing_actions::hot_gdscript	6
 addons/gs_player_controller/fp/nodes/gs_fps_sampler.gd::sample::hot_gdscript	5
@@ -280,13 +264,11 @@ addons/gs_player_controller/tp/nodes/gs_tps_camera_rig.gd::set_fade_mask::hot_gd
 addons/gs_player_controller/tp/nodes/gs_tps_camera_rig.gd::swap_shoulder::hot_gdscript	2
 addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::_ensure_rig::hot_gdscript	8
 addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::_read_pitch::hot_gdscript	1
-addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::_read_transform::hot_gdscript	2
 addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::_read_velocity::hot_gdscript	1
 addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::_read_yaw::hot_gdscript	1
 addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::_write_angles::hot_gdscript	4
 addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::_write_transform::hot_gdscript	6
 addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::_write_velocity::hot_gdscript	4
-addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::character_body::hot_gdscript	10
 addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::eye_transform::hot_gdscript	3
 addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::is_on_floor::hot_gdscript	1
 addons/gs_player_controller/tp/nodes/gs_tps_controller.gd::motion::hot_gdscript	8
