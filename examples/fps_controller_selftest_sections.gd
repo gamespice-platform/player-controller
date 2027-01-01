@@ -59,20 +59,20 @@ func _test_local_drive_accumulator() -> void:
 	)
 
 	# A frame's worth of time at exactly the tick rate is one tick.
-	controller._physics_process(STEP)
+	controller._driver.local(controller, STEP)
 	_check(ticks.size() == 1, "one tick per frame at the tick rate", "%d" % ticks.size())
 
 	# Three ticks' worth in one frame is three ticks, not one — otherwise a slow
 	# frame silently loses simulation time and the player's movement depends on the
 	# frame rate.
 	ticks.clear()
-	controller._physics_process(STEP * 3.0)
+	controller._driver.local(controller, STEP * 3.0)
 	_check(ticks.size() == 3, "and catches up after a slow frame", "%d" % ticks.size())
 
 	# A very long stall is dropped rather than simulated, so a level load does not
 	# spend the next frame running a thousand ticks and make the stall worse.
 	ticks.clear()
-	controller._physics_process(10.0)
+	controller._driver.local(controller, 10.0)
 	_check(ticks.size() <= 8, "but a long stall is bounded", "%d ticks" % ticks.size())
 
 	# Rendering interpolates between ticks; the simulation does not.
