@@ -69,6 +69,7 @@ func _read_transform() -> Transform3D:
 	return body.global_transform if body != null else Transform3D.IDENTITY
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _write_transform(to: Transform3D) -> void:
 	var body := character_body()
 
@@ -80,10 +81,12 @@ func _write_transform(to: Transform3D) -> void:
 	state.target_facing = state.facing
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _read_velocity() -> Vector3:
 	return state.velocity
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _write_velocity(v: Vector3) -> void:
 	state.velocity = v
 

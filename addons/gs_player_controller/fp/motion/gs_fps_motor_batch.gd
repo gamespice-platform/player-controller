@@ -211,6 +211,7 @@ func answered(row: int) -> bool:
 
 
 ## [method finish]'s answer for a row GameSpice Sim ended (API 76).
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func told(row: int) -> bool:
 	return _meta[row * _meta_len] == 3
 

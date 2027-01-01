@@ -64,6 +64,7 @@ func ready() -> bool:
 ## The players in tick order. [param nodes] holds the node each stands on its feet, null for none; a node in the tree that
 ## cannot process leaves its row out. [param movers] holds each one's key in [member bodies]. Call it when a player joins or
 ## leaves, not every tick. It empties the per-row columns.
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func set_rows(controllers: Array[GSFpsController], nodes: Array[Node3D] = [], movers: Array = []) -> void:  # perf-lint: allow untyped_array the game's own keys
 	on = PackedByteArray()
 	scales = PackedFloat64Array()

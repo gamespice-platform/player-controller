@@ -77,6 +77,7 @@ func categorise_ground(state: GSFpsState) -> void:
 
 ## Eye position for a state, for the camera and for anything tracing from the view.
 ## Slightly below the capsule's top so a ceiling the player touches does not intersect the near plane.
+# hot-script: hook asked by gs-sim only where a game overrides it. Per-tick work here: WRITE IT IN RUST.
 func eye_position(state: GSFpsState) -> Vector3:
 	return GSFpsBody._queries.eye_position(self, state)
 

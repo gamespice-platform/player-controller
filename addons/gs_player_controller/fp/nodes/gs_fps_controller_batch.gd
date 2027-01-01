@@ -167,6 +167,7 @@ func tick(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, pre
 ## zero leaves it out, zero keeps it without a motor tick) and its controller's command is applied. [param live] and
 ## [param post] are [method tick]'s. Answers the rows that ran a motor tick.
 # native-twin: GSSimControllerBatch.filled
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func tick_filled(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEvents, live: Callable, post: Callable) -> int:
 	if events == null:
 		push_error("GSFpsControllerBatch.tick_filled: an event table is required; nothing ticked")

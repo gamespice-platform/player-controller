@@ -173,6 +173,7 @@ func _read_transform() -> Transform3D:
 	return Transform3D.IDENTITY
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _write_transform(to: Transform3D) -> void:
 	var b := player().body() if is_bound() else null
 
@@ -184,6 +185,7 @@ func _write_transform(to: Transform3D) -> void:
 		n.global_rotation = to.basis.get_euler().y
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _read_velocity() -> Vector3:
 	var b := player().body() if is_bound() else null
 
@@ -197,6 +199,7 @@ func _read_velocity() -> Vector3:
 	return Vector3.ZERO
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _write_velocity(v: Vector3) -> void:
 	var b := player().body() if is_bound() else null
 

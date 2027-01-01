@@ -224,6 +224,7 @@ func note_landing(impact: float) -> void:
 ## Tells the view the simulation stepped up by [param height] metres.
 ## Called when a tick's vertical gain looks like a stair step; the view pays it back over [member step_smooth_time].
 # native-twin: GSSimFpsView.note_step_up
+# hot-script: hook asked by gs-sim only where a game overrides it. Per-tick work here: WRITE IT IN RUST.
 func note_step_up(height: float) -> void:
 	if smooth_step_up and height > 0.0:
 		_native.note_step_up(height)

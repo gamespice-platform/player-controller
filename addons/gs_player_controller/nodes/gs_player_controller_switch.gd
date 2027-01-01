@@ -194,6 +194,7 @@ func active_id() -> StringName:
 	return _active
 
 
+# hot-script: hook asked by gs-sim only where a game overrides it. Per-tick work here: WRITE IT IN RUST.
 func active_controller() -> GSPlayerController:
 	var c: GSPlayerController = _controllers.get(_active, null)
 	return c if c != null and is_instance_valid(c) else null

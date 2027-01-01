@@ -249,6 +249,7 @@ static func mode_name(id: int, motor: RefCounted = null) -> String:  # a GSFpsMo
 	return "mode#%d" % id  # perf-lint: allow string_build fallback for a mode id no motor names
 
 
+# hot-script: hook asked by gs-sim only where a game overrides it. Per-tick work here: WRITE IT IN RUST.
 func is_grounded() -> bool:
 	# The columns directly, as the getters read them: these run several times a player a tick.
 	return int(_f[9]) == Mode.GROUND

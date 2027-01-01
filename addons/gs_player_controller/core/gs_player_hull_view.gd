@@ -117,6 +117,7 @@ func _take_native() -> void:
 		_native = ClassDB.instantiate(NATIVE_CLASS) as RefCounted
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _check_grid() -> void:
 	if _grid_snap_fn.is_valid() and _grid_snap_fn != snap_fn:
 		_grid_snap_fn = Callable()  # perf-lint: allow dynamic_call clears the callable, on a change only

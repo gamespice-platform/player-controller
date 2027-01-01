@@ -243,6 +243,7 @@ func max_slope_radians() -> float:
 
 
 ## Height of the collider at a given crouch fraction, 0 standing to 1 crouched.
+# hot-script: hook asked by gs-sim only where a game overrides it. Per-tick work here: WRITE IT IN RUST.
 func height_at(crouch_fraction: float) -> float:
 	return lerpf(stand_height, crouch_height, clampf(crouch_fraction, 0.0, 1.0))
 

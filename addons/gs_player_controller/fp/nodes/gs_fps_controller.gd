@@ -304,10 +304,12 @@ func _accept_command(_command: GSFpsCommand) -> bool:
 
 
 ## Applies a modifier. Server-side in a networked game; replicated to the owner.
+# hot-script: hook asked by gs-sim only where a game overrides it. Per-tick work here: WRITE IT IN RUST.
 func add_modifier(id: StringName) -> bool:
 	return motor != null and motor.add_modifier(state, id)
 
 
+# hot-script: hook asked by gs-sim only where a game overrides it. Per-tick work here: WRITE IT IN RUST.
 func remove_modifier(id: StringName) -> bool:
 	return motor != null and motor.remove_modifier(state, id)
 
@@ -596,14 +598,17 @@ func _read_transform() -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, deg_to_rad(state.yaw)), state.position)
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _write_transform(to: Transform3D) -> void:
 	teleport(to.origin, rad_to_deg(to.basis.get_euler().y))
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _read_velocity() -> Vector3:
 	return state.velocity
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _write_velocity(v: Vector3) -> void:
 	state.velocity = v
 
