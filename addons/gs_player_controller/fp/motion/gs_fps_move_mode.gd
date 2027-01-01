@@ -26,6 +26,7 @@ func _exit(_state: GSFpsState, _motor: GSFpsMotor) -> void:
 
 ## One tick, replacing the built-in ground/air simulation entirely.
 ## The mode owns the whole tick, gravity included; nothing is applied behind its back.
+# hot-script: hook a game may override it: empty base method. Per-tick work here: WRITE IT IN RUST.
 func _simulate(
 	_state: GSFpsState,
 	_command: GSFpsCommand,

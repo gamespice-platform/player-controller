@@ -117,6 +117,7 @@ func look_now() -> Vector2:
 
 
 ## Points the view somewhere without a mouse event. For spawning and teleports.
+# hot-script: rules runs on an event: sets the view on spawn or teleport. Per-tick work here: WRITE IT IN RUST.
 func look_at_angles(p_yaw: float, p_pitch: float) -> void:
 	yaw = wrapf(p_yaw, -180.0, 180.0)
 	pitch = clampf(p_pitch, tunables.pitch_min, tunables.pitch_max)

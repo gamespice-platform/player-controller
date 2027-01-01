@@ -387,7 +387,7 @@ func set_mode(mode: int) -> void:
 ## A [GSFpsSimulator] of this player's movement: a second motor with copies of its tunables, body, modifiers and modes, which a bot runs ahead on copies of [member state].
 ## [param p_body] replaces the copy of [member body]. Null before [method setup] or when the body cannot be copied.
 ## Build a new one after a style or map changes the tunables or body; it does not follow them.
-func simulator(p_body: GSFpsBody = null) -> GSFpsSimulator:
+func simulator(p_body: GSFpsBody = null) -> GSFpsSimulator:  # hot-script: rules runs once at load or setup: called on setup or when a rule or style changes. Per-tick work here: WRITE IT IN RUST.
 	if motor == null:
 		return null
 	return GSFpsSimulator.new().setup(tunables, motor, body, tick_rate, p_body)

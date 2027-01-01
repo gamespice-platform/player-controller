@@ -63,6 +63,7 @@ func _apply_intent(intent: GSPlayerIntent, delta: float) -> void:
 
 # The GSPlayerController contract
 
+# hot-script: hook a game may override it: handover between controllers. Per-tick work here: WRITE IT IN RUST.
 func _read_transform() -> Transform3D:
 	var body := character_body()
 	return body.global_transform if body != null else Transform3D.IDENTITY
@@ -119,6 +120,7 @@ func eye_transform() -> Transform3D:
 
 # Reading
 
+# hot-script: rules runs once at load or setup: cached lookup. Per-tick work here: WRITE IT IN RUST.
 func character_body() -> CharacterBody3D:
 	if _body != null and is_instance_valid(_body):
 		return _body

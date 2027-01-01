@@ -175,6 +175,7 @@ func copy_for_simulation() -> GSFpsBody:
 
 
 ## The masks and exclusions [param into] needs to ask what this body asks. For overrides.
+# hot-script: rules runs once at load or setup: copies filters when a body is made. Per-tick work here: WRITE IT IN RUST.
 func copy_filters_to(into: GSFpsBody) -> GSFpsBody:
 	into.collision_mask = collision_mask
 	into.exclude = exclude.duplicate()

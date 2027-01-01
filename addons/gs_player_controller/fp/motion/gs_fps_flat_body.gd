@@ -37,6 +37,7 @@ static func with_floor(y: float = 0.0) -> GSFpsFlatBody:
 	return b
 
 
+# hot-script: rules runs once at load or setup: builds the test or map world. Per-tick work here: WRITE IT IN RUST.
 func add_box(box: AABB) -> GSFpsFlatBody:
 	boxes.append(box.abs())
 	_revision += 1
@@ -160,6 +161,7 @@ var _hull_world_sent: bool = false
 
 
 ## Whether the loaded library can answer this body: it has the motor tick, the hull world and [code]set_flat_world[/code].
+# hot-script: rules runs once at load or setup: capability check, cached. Per-tick work here: WRITE IT IN RUST.
 static func native_world_available() -> bool:
 	if _flat_known < 0:
 		_flat_known = 1 if ClassDB.class_exists(NATIVE_CLASS) and ClassDB.class_has_method(NATIVE_CLASS, &"set_flat_world") else 0

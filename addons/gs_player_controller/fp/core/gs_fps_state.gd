@@ -309,6 +309,7 @@ func mark_dirty() -> void:
 		batch_sink.slot_stale(batch_sink_slot)  # perf-lint: allow dynamic_call optional gs-sim class, once per change after a push
 
 
+# hot-script: hook a game may override it: copies and the copy a state script of its own provides. Per-tick work here: WRITE IT IN RUST.
 func copy_from(other: GSFpsState) -> void:
 	_f = other._f.duplicate()  # perf-lint: allow alloc copy required: aliasing would let a rewind write through
 	if not batch_dirty: mark_dirty()

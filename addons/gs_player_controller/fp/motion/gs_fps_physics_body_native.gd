@@ -26,6 +26,7 @@ var _native_exclude: Array[RID] = []
 
 
 ## Whether gs-sim's native body is loaded.
+# hot-script: rules runs once at load or setup: capability check, cached. Per-tick work here: WRITE IT IN RUST.
 static func native_available() -> bool:
 	if _native_known < 0:
 		_native_known = 1 if ClassDB.class_exists(NATIVE_CLASS) else 0
@@ -47,6 +48,7 @@ static var _full_known: int = -1
 
 
 ## Whether [method native_tick] can run: the native body is available and its library has the motor tick.
+# hot-script: rules runs once at load or setup: capability check, cached. Per-tick work here: WRITE IT IN RUST.
 static func native_tick_available() -> bool:
 	if _tick_known < 0:
 		_tick_known = 1 if ClassDB.class_exists(NATIVE_CLASS) and ClassDB.class_has_method(NATIVE_CLASS, &"motor_pre") else 0
@@ -54,6 +56,7 @@ static func native_tick_available() -> bool:
 
 
 ## Whether [method native_tick] phase 2, the whole tick, can run.
+# hot-script: rules runs once at load or setup: capability check, cached. Per-tick work here: WRITE IT IN RUST.
 static func native_full_available() -> bool:
 	if _full_known < 0:
 		_full_known = 1 if ClassDB.class_exists(NATIVE_CLASS) and ClassDB.class_has_method(NATIVE_CLASS, &"motor_tick") else 0
@@ -61,6 +64,7 @@ static func native_full_available() -> bool:
 
 
 ## Whether [method set_hull_world] can work: the loaded library has GameSpice Sim's hull world.
+# hot-script: rules runs once at load or setup: capability check, cached. Per-tick work here: WRITE IT IN RUST.
 static func native_hull_world_available() -> bool:
 	if _world_known < 0:
 		_world_known = 1 if ClassDB.class_exists(&"GSSimHullWorld") and ClassDB.class_has_method(NATIVE_CLASS, &"set_hull_world") else 0
@@ -176,7 +180,7 @@ static var threaded_physics: bool = bool(ProjectSettings.get_setting("physics/3d
 ## Binds to the physics space [param node] lives in. A scene change invalidates the handle, so [method is_bound] is checked before use.
 ## A body made between ticks on a threaded server (a join, a module load) binds without the handle, which would be an engine
 ## error there; GameSpice Sim fetches it at the first query inside the step.
-func bind(node: Node3D) -> GSResult:
+func bind(node: Node3D) -> GSResult:  # hot-script: rules runs once at load or setup: binds the native body once. Per-tick work here: WRITE IT IN RUST.
 	if node == null or not node.is_inside_tree():
 		return GSResult.fail(
 			GSError.CODE_STATE,

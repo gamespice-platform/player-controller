@@ -87,6 +87,7 @@ func set_rows(controllers: Array[GSFpsController], nodes: Array[Node3D] = [], mo
 
 
 ## Makes every [constant After.NEW_GROUND] row due again.
+# hot-script: rules runs once at load or setup: per join, leave or roster change. Per-tick work here: WRITE IT IN RUST.
 func forget() -> void:
 	grounds.fill(-1)
 

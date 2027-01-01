@@ -110,6 +110,7 @@ func next_mode(current: StringName) -> StringName:
 
 
 ## Whether the player may switch between the views.
+# hot-script: rules runs on an event: key press, settings or rule change. Per-tick work here: WRITE IT IN RUST.
 func may_toggle() -> bool:
 	return force_view == ANY
 
@@ -126,6 +127,7 @@ func allows_first() -> bool:
 
 ## The view a player gets when they want [param third_person]: their wish if allowed, the
 ## forced one if not.
+# hot-script: rules runs on an event: key press, settings or rule change. Per-tick work here: WRITE IT IN RUST.
 func resolve(third_person: bool) -> bool:
 	match force_view:
 		FIRST_ONLY:
@@ -137,11 +139,13 @@ func resolve(third_person: bool) -> bool:
 
 ## The view after the player pressed the view key while in [param third_person]: the other
 ## one if they may switch, the forced one otherwise.
+# hot-script: rules runs on an event: key press, settings or rule change. Per-tick work here: WRITE IT IN RUST.
 func toggled(third_person: bool) -> bool:
 	return resolve(not third_person) if may_toggle() else resolve(third_person)
 
 
 ## Why the view key did nothing, for a HUD line; empty when it did something.
+# hot-script: rules runs on an event: key press, settings or rule change. Per-tick work here: WRITE IT IN RUST.
 func refusal() -> String:
 	match force_view:
 		FIRST_ONLY:

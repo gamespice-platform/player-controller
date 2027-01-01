@@ -50,6 +50,7 @@ var _grid_snap_fn: Callable = Callable()
 
 
 ## Tells gs-sim that the [member snap_fn] set now is the wire grid [param minimum]..[param maximum] in [param bits] bits per axis (gs-net's position range), so it snaps without calling it. Optional; replacing [member snap_fn] drops it.
+# hot-script: rules runs once at load or setup: set when the net settings are known. Per-tick work here: WRITE IT IN RUST.
 func set_wire_grid(minimum: float, maximum: float, bits: int) -> void:
 	_take_native()
 	if _native != null and _native.call(&"set_grid", minimum, maximum, bits):  # perf-lint: allow dynamic_call gs-sim class, reached by name
@@ -107,6 +108,7 @@ func _rewind(mover: Variant, bodies: Dictionary, tick: int, mover_feet: Variant)
 	_native.rewind_view(self, mover, bodies, tick, mover_feet)
 
 
+# hot-script: rules runs once at load or setup: takes the native class once. Per-tick work here: WRITE IT IN RUST.
 func _take_native() -> void:
 	if _native_asked:
 		return

@@ -50,6 +50,7 @@ func _capsule_centre(feet: Vector3, height: float) -> Vector3:
 	return feet + Vector3.UP * (height * 0.5)
 
 
+# hot-script: hook a game may override it: height hook for a motor script of its own. Per-tick work here: WRITE IT IN RUST.
 func _height(state: GSFpsState) -> float:
 	return tunables.height_at(state.crouch_fraction)
 
