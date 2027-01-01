@@ -118,6 +118,6 @@ func tick(tick_number: int, delta: float) -> PackedInt64Array:
 	return told.slice(_At.DUE)
 
 
-# hot-script: once a tick, three flags
+# hot-script: rules asked only by an overridden tick or one the native lanes refuse. Per-tick work here: WRITE IT IN RUST.
 func _hulls() -> bool:
 	return view != null and rules != null and rules.solid and rules.unlag
