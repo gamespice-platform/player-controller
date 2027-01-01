@@ -86,6 +86,7 @@ func invalidate() -> void:
 ## Reads a surface id off a collider node: metadata first, then a group starting with [member group_prefix].
 ## Both are scene properties, so client and server agree. Returns [code]&""[/code] when unmarked,
 ## to tell it from "marked as default".
+# hot-script: rules runs once per collider; the native step keeps the answer. Per-tick work here: WRITE IT IN RUST.
 static func resolve_from_node(
 	node: Node,
 	metadata: StringName = &"gs_fps_surface",

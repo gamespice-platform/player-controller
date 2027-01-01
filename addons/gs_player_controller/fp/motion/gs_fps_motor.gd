@@ -38,6 +38,7 @@ func set_mode(state: GSFpsState, id: int) -> void:
 
 ## Advances [param state] by one tick under [param command].
 ## The order is load-bearing: the ground is categorised before acceleration so friction fits the surface stood on, and again after the move for the next tick. Swapped, the first airborne tick uses ground friction and a jump gains no speed.
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func simulate(
 	state: GSFpsState,
 	command: GSFpsCommand,
@@ -53,6 +54,7 @@ const BATCH_READY := 2
 
 
 ## The start of [method simulate] for a tick that may run in GameSpice Sim's batch with other players' ([GSFpsMotorBatch]): everything before the first world query that depends on another player. On [constant BATCH_READY] row [param row] of [param input] ([constant GSFpsMotorBatch.COLS_EXTRA] values, those that are not the state's columns) and [param meta] ([param meta_len] values, 3 or 4) is filled and GameSpice Sim ends the tick; on [constant BATCH_DEFER] it resumes it, the same way [method simulate] would have. With 4 the row may leave the clocks to GameSpice Sim ([member batch_clocks], API 31).
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func batch_prepare(
 	state: GSFpsState, command: GSFpsCommand, delta: float, input: PackedFloat64Array, meta: PackedInt64Array, row: int,
 	meta_len: int = 3

@@ -14,14 +14,17 @@ static func for_node(node: Node3D) -> GSFpsPhysicsBody:
 	return body
 
 
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func sweep(from: Vector3, motion: Vector3, height: float, radius: float) -> Hit:
 	return _queries.sweep(self, Hit.new(), from, motion, height, radius)
 
 
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func rest_contact(at: Vector3, height: float, radius: float) -> Hit:
 	return _queries.rest_contact(self, Hit.new(), at, height, radius)
 
 
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func overlaps(at: Vector3, height: float, radius: float) -> bool:
 	return _queries.overlaps(self, at, height, radius)
 

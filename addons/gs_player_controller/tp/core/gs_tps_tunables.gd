@@ -135,6 +135,7 @@ func pitch_max_radians() -> float:
 	return deg_to_rad(pitch_max)
 
 
+# hot-script: rules runs at setup, on a setting change or on a command. Per-tick work here: WRITE IT IN RUST.
 func speed_for(running: bool, crouched: bool) -> float:
 	if crouched:
 		return crouch_speed

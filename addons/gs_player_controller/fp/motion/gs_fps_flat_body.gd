@@ -63,6 +63,7 @@ func add_plane(plane: Plane) -> GSFpsFlatBody:
 ## Adds a surf ramp: a face through [param through], tilted [param angle_degrees] from horizontal, falling away toward [param fall].
 ## [param fall] is the horizontal direction a player on it slides. Above [member GSFpsTunables.max_slope_angle] it is a ramp, below a walkable hill.
 ## Height along the fall is [code]through.y - tan(angle) * distance[/code]; see [method ramp_height].
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func add_ramp(
 	through: Vector3,
 	fall: Vector3,
@@ -110,14 +111,17 @@ func end_tick() -> void:
 	_ticks.end_tick(self)
 
 
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func sweep(from: Vector3, motion: Vector3, height: float, radius: float) -> Hit:
 	return _queries.sweep(self, Hit.new(), from, motion, height, radius)
 
 
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func rest_contact(at: Vector3, height: float, radius: float) -> Hit:
 	return _queries.rest_contact(self, Hit.new(), at, height, radius)
 
 
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func overlaps(at: Vector3, height: float, radius: float) -> bool:
 	return _queries.overlaps(self, at, height, radius)
 
@@ -188,6 +192,7 @@ func set_hull_world(world: Object, slot: int) -> bool:
 	return world != null
 
 
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func native_tick(
 	phase: int, state: PackedFloat64Array, tun: PackedFloat64Array, hulls_mode: int = 0, hulls: Array = []
 ) -> PackedFloat64Array:

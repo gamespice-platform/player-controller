@@ -332,6 +332,7 @@ static func agrees(mine: GSFpsTunables, theirs_fingerprint: String) -> bool:
 
 
 ## Explains a fingerprint mismatch by naming the properties that differ.
+# hot-script: rules runs when its definition is built or on an event. Per-tick work here: WRITE IT IN RUST.
 static func differences(
 	mine: GSFpsTunables,
 	theirs: GSFpsTunables

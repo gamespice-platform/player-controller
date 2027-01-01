@@ -37,6 +37,7 @@ var _en_valid := false
 ## Moves the player by its velocity for one tick, colliding and sliding.
 ## Exposed so a [GSFpsMoveMode] gets the same skin-margin and step handling without re-implementing collide-and-slide.
 ## [param step] enables stair stepping; a swimming or flying mode wants it off.
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func move_and_slide(
 	state: GSFpsState,
 	delta: float,
@@ -46,6 +47,7 @@ func move_and_slide(
 
 ## A swept capsule query with the skin margin applied, in world space.
 ## [param from] is the player's feet, not the capsule centre, the same convention as [member GSFpsState.position].
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func probe(
 	state: GSFpsState,
 	from: Vector3,

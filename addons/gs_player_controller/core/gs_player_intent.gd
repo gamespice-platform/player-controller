@@ -77,6 +77,7 @@ const BUTTON_NAMES := {
 }
 
 
+# hot-script: rules runs when its definition is built or on an event. Per-tick work here: WRITE IT IN RUST.
 static func make(
 	p_move: Vector2 = Vector2.ZERO,
 	p_buttons: int = 0,

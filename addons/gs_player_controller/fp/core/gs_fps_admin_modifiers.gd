@@ -83,6 +83,7 @@ static func gravity_id(step: float) -> StringName:
 
 
 ## The step in [param steps] closest to [param scale], or 1.0 when 1.0 is closer.
+# hot-script: rules runs when its definition is built or on an event. Per-tick work here: WRITE IT IN RUST.
 static func nearest(steps: Array, scale: float) -> float:
 	var best := 1.0
 	var best_distance := absf(scale - 1.0)
@@ -180,6 +181,7 @@ static func clear(controller: GSFpsController) -> void:
 
 # Internals
 
+# hot-script: rules runs when its definition is built or on an event. Per-tick work here: WRITE IT IN RUST.
 static func _set_step(
 	controller: GSFpsController, steps: Array, scale: float, speed: bool
 ) -> GSResult:
@@ -214,6 +216,7 @@ static func _step_of(controller: GSFpsController, steps: Array, speed: bool) -> 
 	return GSSimFpsModifiers.step_of(controller, PackedFloat64Array(steps), speed)
 
 
+# hot-script: rules runs when its definition is built or on an event. Per-tick work here: WRITE IT IN RUST.
 static func _ready_on(controller: GSFpsController) -> GSResult:
 	if controller == null or controller.motor == null:
 		return GSResult.fail(GSError.CODE_STATE, "That player has no movement to change.")

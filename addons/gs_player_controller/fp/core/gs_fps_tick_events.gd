@@ -212,6 +212,7 @@ func native_table() -> Object:
 
 
 ## The native table, once, if its layout is this one.
+# hot-script: rules checked once per match or owner: what the script overrides. Per-tick work here: WRITE IT IN RUST.
 func _native_ready() -> bool:
 	if _native_checked:
 		return _native != null

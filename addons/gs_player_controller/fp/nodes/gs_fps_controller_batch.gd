@@ -179,6 +179,7 @@ func tick_filled(batch: GSFpsMotorBatch, tick_number: int, events: GSFpsTickEven
 
 ## Makes this batch the lane of [param controller] alone, for [method tick_one] (API 79). False, and nothing is set, when its
 ## script overrides a method the loops here stand in for.
+# hot-script: rules runs when a player joins the batch. Per-tick work here: WRITE IT IN RUST.
 func open_lane(controller: GSFpsController) -> bool:
 	if _roster_tick == null:
 		return false

@@ -29,16 +29,19 @@ func open(sim: GSFpsSimulator, places: Array[PackedFloat64Array],
 
 
 ## Up to [param steps] ticks of [param state].
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func run(sim: GSFpsSimulator, state: GSFpsState, policy: Object, steps: int, first: int, held: int,
 		reference: float, want_path: bool) -> PackedFloat64Array:
 	return _native.forecast(sim, state, policy, steps, first, held, reference, want_path)
 
 
 ## A pilot for one ride with [param policy]'s actions.
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func pilot(policy: Object, rules: PackedInt64Array, reference: float) -> RefCounted:
 	return _native.pilot(policy, rules, reference)
 
 
 ## One turn, including the look-ahead and veto.
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func turn(p: RefCounted, sim: GSFpsSimulator, state: GSFpsState, act: Callable, worth: Callable) -> PackedFloat64Array:
 	return _native.pilot_turn(p, sim, state, act, worth)

@@ -81,6 +81,7 @@ func sweep(from: Vector3, motion: Vector3, height: float, radius: float) -> Hit:
 
 
 ## The inner body's native tick half with this tick's hulls; sent once a tick, then reused natively.
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func native_tick(
 	phase: int, state: PackedFloat64Array, tun: PackedFloat64Array, hulls_mode: int = 0, _hulls: Array = []
 ) -> PackedFloat64Array:

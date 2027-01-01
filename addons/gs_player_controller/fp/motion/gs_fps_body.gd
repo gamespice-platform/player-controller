@@ -46,6 +46,7 @@ class Hit extends RefCounted:
 ## Sweeps the collider from [param from] along [param motion] and reports first contact.
 ## [param height] and [param radius] are per query because the motor tests a size the body does not currently have.
 ## [param from] is the capsule's [b]centre[/b], not its feet.
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func sweep(
 	_from: Vector3,
 	_motion: Vector3,
@@ -58,6 +59,7 @@ func sweep(
 
 ## The motor's whole collide-and-slide in one native call, when this body can run one (see [GSFpsPhysicsBody]):
 ## [code]GSSimFpsBody.move_slide[/code]'s answer, or empty when the body cannot. [param hulls] are extra solid boxes when [param has_hulls].
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func native_slide(
 	_from: Vector3, _velocity: Vector3, _motion: Vector3, _height: float,
 	_mode: int, _flag: bool, _tun: PackedFloat64Array, _has_hulls: bool = false, _hulls: Array = []
@@ -66,6 +68,7 @@ func native_slide(
 
 
 ## Half of a motor tick in one native call: [param phase] 0 is [code]GSSimFpsBody.motor_pre[/code], 1 [code]motor_post[/code], 2 the whole tick [code]motor_tick[/code]; their answer, or empty to run it in script. [param hulls_mode] 0 none, 1 [param hulls] as boxes, 2 the boxes the last call this tick sent, 3 the ones GameSpice Sim's hull world gathers ([method set_hull_world]; empty when it has no answer).
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 func native_tick(
 	_phase: int, _state: PackedFloat64Array, _tun: PackedFloat64Array, _hulls_mode: int = 0, _hulls: Array = []
 ) -> PackedFloat64Array:

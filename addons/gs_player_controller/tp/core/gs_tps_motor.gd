@@ -8,6 +8,7 @@ extends RefCounted
 
 
 ## One tick. Mutates [param state] and returns the velocity to move with.
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 static func step(
 	state: GSTpsState,
 	intent: GSPlayerIntent,
@@ -21,6 +22,7 @@ static func step(
 
 ## Applies a look delta to the state's camera angles, clamped by the tunables.
 ## Here, not on the rig, so a rewind restores the camera along with the body.
+# hot-script: hook the native motor does this itself; the script is for a game that overrides it. Per-tick work here: WRITE IT IN RUST.
 static func look(
 	state: GSTpsState,
 	delta_look: Vector2,
