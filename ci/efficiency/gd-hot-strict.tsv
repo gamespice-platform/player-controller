@@ -3,12 +3,9 @@
 addons/gs_player_controller/fp/core/gs_fps_tick_events.gd::native_table::unported_gdscript	1
 addons/gs_player_controller/fp/core/gs_fps_tick_events.gd::slots_ready::unported_gdscript	1
 addons/gs_player_controller/fp/core/gs_fps_tunables.gd::height_at::unported_gdscript	1
-addons/gs_player_controller/fp/core/gs_fps_tunables.gd::jump_velocity::unported_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_ahead.gd::open::unported_gdscript	9
-addons/gs_player_controller/fp/motion/gs_fps_ahead.gd::pilot::unported_gdscript	7
-addons/gs_player_controller/fp/motion/gs_fps_ahead.gd::run::unported_gdscript	19
 addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::count_lanes::unported_gdscript	7
-addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::start::unported_gdscript	8
+addons/gs_player_controller/fp/motion/gs_fps_motor_batch.gd::start::unported_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_simulator.gd::_told::unported_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_simulator.gd::native_pilot::unported_gdscript	1
 addons/gs_player_controller/fp/motion/gs_fps_simulator.gd::set_ahead::unported_gdscript	6
