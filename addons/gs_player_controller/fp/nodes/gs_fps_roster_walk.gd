@@ -64,7 +64,7 @@ func walk(controller: GSFpsController, tick_number: int, delta: float) -> bool:
 
 
 ## The lane of [param controller], opened on its first tick; null when its script keeps its own tick (API 88).
-# hot-script: the per-player walk looks its lane up here each tick, as it did inline; the native rows ask once per join
+# hot-script: rules only set_rows asks, once per join. Per-tick work here: WRITE IT IN RUST.
 func lane_for(controller: GSFpsController) -> Batch:
 	var id := controller.get_instance_id()
 	if not _lanes.has(id):
