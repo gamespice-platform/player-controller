@@ -33,7 +33,7 @@ func _ready() -> void:
 	var res := setup()
 	# Only a controller with a view needs a drawn frame.
 	_clock.configure(_driver)
-	add_child(_clock, false, Node.INTERNAL_MODE_BACK)
+	add_child(_clock, false, Node.INTERNAL_MODE_FRONT)
 	_clock.set_process(view != null)
 
 	if not res.ok:

@@ -38,7 +38,7 @@ func _ready() -> void:
 		controller_id = &"tp"
 
 	super()
-	add_child(GSSimTpsControllerClock.new(), false, Node.INTERNAL_MODE_BACK)
+	add_child(GSSimTpsControllerClock.new(), false, Node.INTERNAL_MODE_FRONT)
 
 
 func _on_activated() -> void:
