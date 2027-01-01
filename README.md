@@ -2,6 +2,8 @@
 
 Everything that drives a player: a shared base, a first-person movement model built for prediction and reconciliation, and a third-person model with a camera rig.
 
+Requires Godot 4.7+.
+
 ```
 addons/gs_player_controller/
   core/, nodes/   intent, look, the abstract base, the switch
@@ -23,7 +25,7 @@ cp -r player-controller/addons/gs_player_controller your-project/addons/   # the
 
 `addons/gs_net/` is optional and only used by `GSFpsNetSync`.
 
-Needs Godot 4.7 or newer.
+Needs Godot 4.7+.
 
 ## What it does
 
