@@ -182,7 +182,7 @@ static func clear(controller: GSFpsController) -> void:
 # Internals
 
 # hot-script: rules runs when its definition is built or on an event. Per-tick work here: WRITE IT IN RUST.
-static func _set_step(
+static func _set_step(  # hot-script: menu editor or admin tool, driven by input. Per-tick work here: WRITE IT IN RUST.
 	controller: GSFpsController, steps: Array, scale: float, speed: bool
 ) -> GSResult:
 	var usable := _ready_on(controller)
